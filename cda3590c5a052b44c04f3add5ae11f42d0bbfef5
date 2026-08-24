@@ -1,0 +1,28 @@
+.github/workflows/pr-visual-recap.yml
+  3e61a904bbb1c472 1-796
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "718b2d6952d0c634a21aa543bdcc4b91310618b4",
+  "prompts": {
+    "3e61a904bbb1c472": {
+      "tool": "unknown",
+      "id": "c5f0224c-d660-4163-a588-63e9cb86ccc0",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 796,
+      "total_deletions": 0,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: c5f0224c-d660-4163-a588-63e9cb86ccc0
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
