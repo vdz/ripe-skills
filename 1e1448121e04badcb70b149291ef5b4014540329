@@ -1,0 +1,37 @@
+ripe-architecture-docs/the-ripe-method.md
+  0e56b4fda1036d72 414-419
+
+skills/building-ripe-components/SKILL.md
+  0e56b4fda1036d72 43-45,62,223-238,356
+
+skills/building-ripe-store/SKILL.md
+  0e56b4fda1036d72 154
+
+skills/ripe-init/claude-md-template.md
+  0e56b4fda1036d72 21,32
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "c11a49103a180ca0c67d3a01fa87087028ca2869",
+  "prompts": {
+    "0e56b4fda1036d72": {
+      "tool": "unknown",
+      "id": "d9a0b2a4-7a2e-47cb-8a75-53557b766768",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 30,
+      "total_deletions": 6,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: d9a0b2a4-7a2e-47cb-8a75-53557b766768
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
