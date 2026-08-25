@@ -1,0 +1,49 @@
+skills/building-ripe-flows/SKILL.md
+  3e61a904bbb1c472 1-171
+
+skills/building-ripe-flows/creating-a-flow.md
+  3e61a904bbb1c472 1-255
+
+skills/building-ripe-flows/flow-components.md
+  3e61a904bbb1c472 1-209
+
+skills/building-ripe-flows/flow-state-model.md
+  3e61a904bbb1c472 1-128
+
+skills/building-ripe-flows/flow-tests.md
+  3e61a904bbb1c472 1-169
+
+skills/building-ripe-flows/gates-and-preflight.md
+  3e61a904bbb1c472 1-108
+
+skills/building-ripe-flows/renovating-a-flow.md
+  3e61a904bbb1c472 1-103
+
+skills/building-ripe-flows/the-brain-listener.md
+  3e61a904bbb1c472 1-276
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "92c8b0f1d8e3e3eca742ac82e3c7ab4286f90792",
+  "prompts": {
+    "3e61a904bbb1c472": {
+      "tool": "unknown",
+      "id": "c5f0224c-d660-4163-a588-63e9cb86ccc0",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 1419,
+      "total_deletions": 0,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: c5f0224c-d660-4163-a588-63e9cb86ccc0
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
