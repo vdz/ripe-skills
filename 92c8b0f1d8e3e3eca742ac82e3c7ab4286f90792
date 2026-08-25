@@ -1,0 +1,31 @@
+skills/ripe-audit/SKILL.md
+  3e61a904bbb1c472 29,84
+
+skills/ripe-audit/checklists/flows.md
+  3e61a904bbb1c472 1-151
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "cda3590c5a052b44c04f3add5ae11f42d0bbfef5",
+  "prompts": {
+    "3e61a904bbb1c472": {
+      "tool": "unknown",
+      "id": "c5f0224c-d660-4163-a588-63e9cb86ccc0",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 153,
+      "total_deletions": 1,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: c5f0224c-d660-4163-a588-63e9cb86ccc0
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
