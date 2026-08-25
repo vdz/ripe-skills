@@ -1,0 +1,28 @@
+skills/ripe-init/store-templates.md
+  46871ad9898567bd 68-70,114-118,121-124
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "ac09e716dae980e2257b64e0f527331788fb7c65",
+  "prompts": {
+    "46871ad9898567bd": {
+      "tool": "claude_code",
+      "id": "d9a0b2a4-7a2e-47cb-8a75-53557b766768",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 12,
+      "total_deletions": 3,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: d9a0b2a4-7a2e-47cb-8a75-53557b766768
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
