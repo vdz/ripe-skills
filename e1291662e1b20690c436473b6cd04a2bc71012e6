@@ -1,0 +1,40 @@
+skills/building-ripe-store/SKILL.md
+  e6252cb49794c727 35-53
+
+skills/building-ripe-store/creating-a-branch.md
+  e6252cb49794c727 35-36
+
+skills/ripe-audit/SKILL.md
+  e6252cb49794c727 27-28
+
+skills/ripe-init/SKILL.md
+  e6252cb49794c727 73,92
+
+skills/ripe-init/claude-md-template.md
+  e6252cb49794c727 17-21,71-72
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "b20c983c87dea7bdc380cd3aa3ff17d9410d2b6f",
+  "prompts": {
+    "e6252cb49794c727": {
+      "tool": "claude_code",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 32,
+      "total_deletions": 6,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
