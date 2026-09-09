@@ -1,0 +1,121 @@
+skills/building-ripe-components/SKILL.md
+  c7921b5e317b6af7 18-19,25-26,61-62,67-68,147-199,297-299,302-314,318-320,322,326-367,408-446,451,491,503,507-511,514,517
+
+skills/building-ripe-components/patterns.md
+  c7921b5e317b6af7 7,15,129-152,157,159,167,169-173,175,186,194-213,217-218
+
+skills/building-ripe-components/styled.md
+  c7921b5e317b6af7 6-7,13-16,23,57,59,61,63,66-84,88,90,92,94-110,112-113,118,120,122,124-139,141-154,157,159,161-182,184-186,190,195-198,201-202,204-206,209-210,212,215,217-220,222,224,226-244,247,249,251,253-254,257-263
+
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 15,21,35,54,70-72,74,76,78-82,84,87-89,92,105,113,133,140-143,148-150,156,162
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 11,42,44,47-64,66-67,70-87,91,93,96-99,102-103,105-106,108-111,122,132-135,139,143,154-155,159,169-171,194,198,209,212,215-219,228-230,232,238-239,246,249-250,253,255,263,267,275,287-290,292,294-295
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 15,25,28-29,31-40,46-48,53,55-57,61-77,88-89,91-92,96-97,102,104-105,112,121,123,126-127,130-137,141,177-178,181,184-188,191,193-197,201-202,222
+
+skills/building-ripe-flows/flow-state-model.md
+  c7921b5e317b6af7 25,44,57-58,63,88
+
+skills/building-ripe-flows/flow-tests.md
+  c7921b5e317b6af7 27,31,34,38-42,44-48,50-53,64-89,187
+
+skills/building-ripe-flows/gates-and-preflight.md
+  c7921b5e317b6af7 22,75
+
+skills/building-ripe-flows/renovating-a-flow.md
+  c7921b5e317b6af7 31,37,47,97-98
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 28,35,38,41-42,65,71-72,96,123-124,133,143-144,159,172,190,192-193,211-212,226-227,275-278
+
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 43,58-63,65,70,74,79-107,116-117,122,124,128-170,173-181,184-190,194,198-245,250,252,254-257,260,262,264,270,280,283-284,289-290,293,303-304
+
+skills/building-ripe-store/api.md
+  c7921b5e317b6af7 1-157
+
+skills/building-ripe-store/creating-a-branch.md
+  c7921b5e317b6af7 47,176,211-212,265,270-273,276,281,302-305,307
+
+skills/building-ripe-store/listeners.md
+  c7921b5e317b6af7 19-23,55-70,123-124,126-139,141-144,149-150,370-555,774-794
+
+skills/building-ripe-store/selectors.md
+  c7921b5e317b6af7 15,106-137
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 16-17,19,189-192,217-240,270-278
+
+skills/building-ripe-store/testing.md
+  c7921b5e317b6af7 27-28
+
+skills/building-ripe-tests/SKILL.md
+  c7921b5e317b6af7 29-33,36-82,85,87,92,108-124,145,158-195,212-215,220-224,230-231,252-254,268
+
+skills/building-ripe-tests/component-tests.md
+  c7921b5e317b6af7 26,143-176,219,225-226,228,231-232,235,286-291
+
+skills/building-ripe-tests/listener-tests.md
+  c7921b5e317b6af7 28,47,112,114,116-117,119,121,124,128-129,135-151,192,220,223-224,269,299-301,303-308
+
+skills/building-ripe-tests/reducer-tests.md
+  c7921b5e317b6af7 39-51
+
+skills/ripe-audit/SKILL.md
+  c7921b5e317b6af7 14,16,86
+
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 27,29,36-38,41-107,122,213-217
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 5,16,19-21,23-25,69,75,83-84,143-160,163
+
+skills/ripe-audit/checklists/organisation.md
+  c7921b5e317b6af7 15-16,18-21,24-58,126-128,130
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 119-162,165-167
+
+skills/ripe-audit/checklists/tests.md
+  c7921b5e317b6af7 33,46-47,49-64,145-146
+
+skills/ripe-audit/report-template.html
+  c7921b5e317b6af7 119,121-127,186-193,240-280,283-284
+
+skills/ripe-init/SKILL.md
+  c7921b5e317b6af7 1-97
+
+skills/ripe-init/claude-md-template.md
+  c7921b5e317b6af7 28-29,34,52-58,60-63,66-68,73,89,97
+
+skills/ripe-init/store-templates.md
+  c7921b5e317b6af7 1-359
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "b97f708e08c52f43e01e91800f04e73f9e696108",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 2340,
+      "total_deletions": 901,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
