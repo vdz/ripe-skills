@@ -1,0 +1,58 @@
+skills/building-ripe-components/SKILL.md
+  c7921b5e317b6af7 194,196-204,519
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 141
+
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 89,102,304
+
+skills/building-ripe-store/api.md
+  c7921b5e317b6af7 7,133,137-144,147-148,150-151,155-156
+
+skills/building-ripe-store/listeners.md
+  c7921b5e317b6af7 509
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 270-292
+
+skills/building-ripe-tests/SKILL.md
+  c7921b5e317b6af7 192
+
+skills/building-ripe-tests/component-tests.md
+  c7921b5e317b6af7 145,148-159,161-163,166-169,174-179,181-186,189,304
+
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 98,107
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 149-166,185
+
+skills/ripe-init/store-templates.md
+  c7921b5e317b6af7 238-242
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "3078644bafb254cd156a6b374a2d9e888c0c9159",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 116,
+      "total_deletions": 51,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
