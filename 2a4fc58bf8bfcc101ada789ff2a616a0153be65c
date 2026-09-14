@@ -1,0 +1,40 @@
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 46
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 292
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 118,121-122
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 12,47,49,60,62,132-150
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 74,78,81,84-101,185
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "6df07bfa31684d144b26c79251e38f699c25f1e3",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 51,
+      "total_deletions": 10,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
