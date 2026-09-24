@@ -1,0 +1,40 @@
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 18,117,139,199
+
+skills/ripe-audit/checklists/organisation.md
+  c7921b5e317b6af7 94
+
+skills/ripe-audit/checklists/routing.md
+  c7921b5e317b6af7 40-41,49,55,58,61
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 31,72,110-111
+
+skills/ripe-audit/checklists/tests.md
+  c7921b5e317b6af7 103
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "9f73e49901057bde1a8ad71544cee71edac2bd3a",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 16,
+      "total_deletions": 16,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
