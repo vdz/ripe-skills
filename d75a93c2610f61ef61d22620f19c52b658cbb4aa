@@ -1,0 +1,40 @@
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 35-43,79,127,297,315
+
+skills/building-ripe-store/api.md
+  c7921b5e317b6af7 6,14,63-145
+
+skills/building-ripe-store/creating-a-branch.md
+  c7921b5e317b6af7 77,173,178,211
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 25
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 136-158,207
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "888a34ff6099fd20a7990bcae08edde86dfc346b",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 127,
+      "total_deletions": 5,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
