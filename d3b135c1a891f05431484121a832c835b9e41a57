@@ -1,0 +1,88 @@
+docs/audits/2026-05-26-skill-system-audit.html
+  32aa4a90125f0900 578,612,614
+
+skills/building-ripe-components/SKILL.md
+  32aa4a90125f0900 25
+
+skills/building-ripe-flows/SKILL.md
+  32aa4a90125f0900 103,105
+
+skills/building-ripe-flows/creating-a-flow.md
+  32aa4a90125f0900 275
+
+skills/building-ripe-flows/flow-components.md
+  32aa4a90125f0900 28,155,168,207,236,241,246
+
+skills/building-ripe-flows/flow-state-model.md
+  32aa4a90125f0900 56-58,63,68,72,75,88,98,103,106
+
+skills/building-ripe-flows/flow-tests.md
+  32aa4a90125f0900 64
+
+skills/building-ripe-flows/gates-and-preflight.md
+  32aa4a90125f0900 3,75
+
+skills/building-ripe-flows/renovating-a-flow.md
+  32aa4a90125f0900 19,25,31,40,47,54,69,77,83,89
+
+skills/building-ripe-flows/the-brain-listener.md
+  32aa4a90125f0900 132,151,153,182,201,255
+
+skills/building-ripe-store/api.md
+  32aa4a90125f0900 47,50-51,228,238
+
+skills/building-ripe-store/testing.md
+  32aa4a90125f0900 28
+
+skills/building-ripe-tests/SKILL.md
+  32aa4a90125f0900 175,179,182-183,185,188,193,195,199-200,215,229
+
+skills/building-ripe-tests/component-tests.md
+  32aa4a90125f0900 300,306
+
+skills/building-ripe-tests/listener-tests.md
+  32aa4a90125f0900 8,44,113,115,118,122,125,130,152,213,290,297
+
+skills/building-ripe-tests/reducer-tests.md
+  32aa4a90125f0900 143
+
+skills/ripe-audit/checklists/organisation.md
+  32aa4a90125f0900 40
+
+skills/ripe-audit/checklists/store.md
+  32aa4a90125f0900 125,128
+
+skills/ripe-audit/checklists/tests.md
+  32aa4a90125f0900 64
+
+skills/ripe-init/store-templates.md
+  32aa4a90125f0900 171-172
+
+skills/ripe-overview/writing-style.md
+  32aa4a90125f0900 59
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "6d335c07277d62edfb803d045c86655234f201d4",
+  "prompts": {
+    "32aa4a90125f0900": {
+      "tool": "unknown",
+      "id": "924a06fc-1d9f-4f0f-8a02-1e027ed8b51a",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 84,
+      "total_deletions": 81,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: 924a06fc-1d9f-4f0f-8a02-1e027ed8b51a
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
