@@ -1,0 +1,37 @@
+GLOSSARY.md
+  ec1c1319ce2d9ee3 27-30,32
+
+README.md
+  ec1c1319ce2d9ee3 138,146,150
+
+skills/building-ripe-routing/setup.md
+  ec1c1319ce2d9ee3 47,51,53-56
+
+skills/ripe-init/monitoring-templates.md
+  ec1c1319ce2d9ee3 32,285-286,304-315
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "f753236b1f014ad7f025df4c18286ad3dadc443e",
+  "prompts": {
+    "ec1c1319ce2d9ee3": {
+      "tool": "unknown",
+      "id": "f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 29,
+      "total_deletions": 13,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
