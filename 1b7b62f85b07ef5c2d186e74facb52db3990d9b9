@@ -1,0 +1,46 @@
+skills/building-ripe-flows/SKILL.md
+  ec1c1319ce2d9ee3 92
+
+skills/ripe-init/SKILL.md
+  ec1c1319ce2d9ee3 13-15,38,74-86,101-102,106
+
+skills/ripe-init/app-templates.md
+  ec1c1319ce2d9ee3 88-90,93,95-98
+
+skills/ripe-init/claude-md-template.md
+  ec1c1319ce2d9ee3 59,66,89-90
+
+skills/ripe-init/config-templates.md
+  ec1c1319ce2d9ee3 17-19,34-35,110-119
+
+skills/ripe-init/monitoring-templates.md
+  ec1c1319ce2d9ee3 1-349
+
+skills/ripe-init/store-templates.md
+  ec1c1319ce2d9ee3 116-118,125,128-129,131
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "205111de086216ffb7675d844d463c313d9e2dc9",
+  "prompts": {
+    "ec1c1319ce2d9ee3": {
+      "tool": "unknown",
+      "id": "f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 404,
+      "total_deletions": 19,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
