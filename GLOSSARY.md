@@ -24,8 +24,12 @@ _Avoid_: assertion, invariant violation
 A result the journey plans for, such as the user cancelling, a device being ineligible or a form failing validation. Never reported. It belongs to product analytics.
 _Avoid_: soft error, benign failure
 
+**Error-reporting seam**:
+The one vendor-neutral way an app reports: four calls, to report an error, a failure or an unexpected state, and to set the monitoring context. Everything behind it is the monitoring driver.
+_Avoid_: monitoring SDK, logger, error service
+
 **Call site**:
-The listener that decides whether a failure is reported. The same reason can be expected in one journey and a defect in another, so only the call site can tell.
+App code that calls the error-reporting seam; in a Ripe app, a listener. It decides whether a failure is reported. The same reason can be expected in one journey and a defect in another, so only the call site can tell.
 
 **Monitoring context**:
 The tags carried by every later report: route, flow, step, carrier, release.

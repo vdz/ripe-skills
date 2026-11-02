@@ -135,7 +135,7 @@ npx ripe-skills list               # Show available skills + install status
 
 ## The Skills
 
-Seven skills that teach Claude Code the complete Ripe architecture, test it, audit it, and explain it:
+Fifteen skills that teach Claude Code the complete Ripe architecture, test it, audit it, and explain it. Eight cover the Vite + Redux Toolkit app; the seven `ripe-next-*` skills cover the same method on the Next.js App Router:
 
 | Skill | What Claude Learns |
 |---|---|
@@ -143,9 +143,11 @@ Seven skills that teach Claude Code the complete Ripe architecture, test it, aud
 | **`building-ripe-store`** | Store branches: actions, reducers, listeners (8 patterns), API functions, dual-structure state, service-module boundary, optimistic updates, reporting failures (report, then dispatch) |
 | **`building-ripe-components`** | Component anatomy, semantic TSX, two-level aliases, class-based styled-components, composition, no-`useState` rule, HELPERS in the component |
 | **`building-ripe-routing`** | Routes as feature affordances, React Router + `setLocation` bridge, preemptive hydration via listeners, idempotency in route listeners (entry + exit) |
+| **`building-ripe-flows`** | Sequential user journeys on the flow engine: steps, the brain listener that decides transitions, gates, sub-flows, step URLs, renovating a config-driven wizard |
 | **`building-ripe-tests`** | Reducer tests, listener tests via `makeTestHarness` (including asserting a report), behaviour-level component tests with RTL. Five cardinal rules; explicit scope refusals (no snapshots, no e2e, no coverage thresholds). |
 | **`ripe-audit`** | Sweep a Ripe codebase for maintenance quality. Produces an interactive HTML report at `<project>/docs/audits/` with H/M/L-graded findings the reviewer can comment on. Flags a listener that swallows a failure (`STORE-M-FAILURE-UNREPORTED`). |
 | **`ripe-overview`** | Reads the project and writes about it. A magazine-column-style HTML at `<project>/docs/overview/` with current state, history, simplicity radar (state / logic / TSX / routing / docs), and leverage picks. Auto dark/light mode by local hour. |
+| **`ripe-next-*`** (7) | The Ripe Method on Next.js 16.4+ App Router: `ripe-next-init`, `-components`, `-routing`, `-data` (Server Components, Server Actions, Cache Components), `-client-state`, `-flows`, `-tests` |
 
 Skills follow [Anthropic's best practices](https://docs.anthropic.com/en/docs/agents-and-tools/agent-skills/best-practices) — all SKILL.md files under 500 lines. Reference material uses progressive disclosure (loaded only when needed):
 

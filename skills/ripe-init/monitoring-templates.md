@@ -29,7 +29,7 @@ site moves.
 ## src/lib/modules/monitoring/types.ts
 
 ```typescript
-/** The monitoring context: tags carried by every later report. */
+/** The monitoring context: tags carried by every later report. `release` comes from the driver. */
 export interface MonitoringTags {
   route?: string;
   flow?: string;
@@ -282,7 +282,8 @@ export { setMonitoringContext } from '@/lib/modules/monitoring';
 ## src/store/monitoring/monitoring.listener.ts
 
 Sets the monitoring context from the router bridge's location action, so every report says where
-the user was.
+the user was. This listener is where the app's monitoring context lives: add a tag here when its
+source is an action this branch can listen to.
 
 ```typescript
 import type { Listener } from '@/store/types';
@@ -300,9 +301,18 @@ export const listener: Listener[] = [
 ];
 ```
 
-**When the app adds the flow engine** (`building-ripe-flows`), add one entry so reports also carry
-the flow and step. `flowStart` and `flowSetCurrent` both carry `flowId`; the step is read after the
-reducer has run:
+### The monitoring context: where each tag is set
+
+| Tag | Set by | When |
+|---|---|---|
+| `route` | this listener, on `setLocation` | from the first commit |
+| `flow`, `step` | this listener, with the entry below | when the app adds the flow engine |
+| `carrier` | the branch that learns the carrier (the session or device listener that stores it), through its own `api/monitoring.ts` | right after that listener stores it; the scaffold has no carrier, so nothing sets it yet |
+| `release` | the vendor driver, not a listener: it passes the build's release to its SDK's `release` option, and the vendor's build plugin injects the value at build time | every event carries it; the Console driver has none |
+
+**Flow and step.** When the app adds the flow engine (`building-ripe-flows`), add this entry to the
+listener array above. `flowStart` and `flowSetCurrent` both carry `flowId`; the step is read after
+the reducer has run:
 
 ```typescript
 import { isAnyOf } from '@reduxjs/toolkit';
