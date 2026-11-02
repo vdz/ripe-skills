@@ -1,0 +1,28 @@
+package.json
+  ec1c1319ce2d9ee3 3
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "7a3344cd626279f0e3d979aad98f670ffba07816",
+  "prompts": {
+    "ec1c1319ce2d9ee3": {
+      "tool": "unknown",
+      "id": "f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 1,
+      "total_deletions": 1,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
