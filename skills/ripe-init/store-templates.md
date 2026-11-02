@@ -113,19 +113,22 @@ then needs a cast at registration.
 ## src/store/listener.ts
 
 Registers every branch's listeners on a fresh listener middleware via `initAppListeners(extra)`
-— the registration pass `building-ripe-store` refers to. `listeners` starts empty — each
-new branch appends its array, which is how a branch becomes live.
+— the registration pass `building-ripe-store` refers to. `listeners` starts with the
+monitoring-context listener (see monitoring-templates.md) — each new branch appends its array,
+which is how a branch becomes live.
 
 ```typescript
 import { createListenerMiddleware } from '@reduxjs/toolkit';
 import type { TypedStartListening } from '@reduxjs/toolkit';
 import type { RootState, AppDispatch } from './store';
 import type { Listener, ListenerExtra } from './types';
+import { listener as monitoringListener } from './monitoring/monitoring.listener';
 
 // One array per store branch that owns listeners. A branch is not live until its
-// listener array appears here AND its reducer appears in store.ts.
+// listener array appears here AND its reducer appears in store.ts (a listener-only
+// branch, like monitoring, has no reducer).
 // Order matters once: when listener A must run before listener B on the same action, say why here.
-const listeners: Listener[][] = [];
+const listeners: Listener[][] = [monitoringListener];
 
 /** `startListening` bound to this app's state, dispatch and listener extra. */
 export type AppStartListening = TypedStartListening<RootState, AppDispatch, ListenerExtra>;

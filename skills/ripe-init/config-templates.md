@@ -14,7 +14,9 @@ Replace `PROJECT_NAME` with the actual project name before writing.
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.3.0",
@@ -29,7 +31,8 @@ Replace `PROJECT_NAME` with the actual project name before writing.
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
     "typescript": "^5.5.0",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vitest": "^5.0.5"
   }
 }
 ```
@@ -100,6 +103,16 @@ export default defineConfig({
     },
   },
 });
+```
+
+---
+
+## src/vite-env.d.ts
+
+Vite's client types, so `import.meta.env` in `src/config.ts` typechecks.
+
+```typescript
+/// <reference types="vite/client" />
 ```
 
 ---
