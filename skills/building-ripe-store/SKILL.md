@@ -124,6 +124,7 @@ Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevic
 | Writing or naming a selector — inline vs named vs memoised | [selectors.md](selectors.md) |
 | Writing or modifying a listener (single, matcher, debounce, hydration, error handling, a hardware check's run) | [listeners.md](listeners.md) |
 | Adding a network or platform call — where it lives, who may call it, the grep rule | [api.md](api.md) |
+| Handling a failure in a listener — report it, or mark it an expected outcome | [Reporting failures](#reporting-failures) below |
 | Wiring a generated service client — whose types the state uses, where the formatting happens | [api.md → The App's Own Types](api.md#the-apps-own-types) |
 | Deciding which tests a new branch ships with | [testing.md](testing.md) |
 | Looking up the canonical scaffold for root files | [store-templates.md](../ripe-init/store-templates.md) |
@@ -283,6 +284,61 @@ const listeners: Listener[][] = [
 
 A branch isn't live until **both** are registered. Registration order is almost never load-bearing — RTK runs matching listeners concurrently — but when it is (a hardware-release listener that must fire before the one that moves the cursor and opens the next device), put the dependency in a comment on the array.
 
+## Reporting failures
+
+A failure the user can recover from still has to reach an engineer. Every listener that meets one **reports** it to the error-reporting seam (`lib/modules/monitoring`, scaffolded by `ripe-init`) and then dispatches its failure action. The terms below are the ones in ripe-skills `GLOSSARY.md` → Error reporting.
+
+| What the listener met | Call |
+|---|---|
+| An **error**: a thrown exception it caught | `reportError(where, error, details?)` |
+| A **failure**: an api function's `{ ok: false, reason }` that this call site does not expect | `reportFailure(where, reason, details?)` |
+| An **unexpected state**: one the journey should make impossible | `reportUnexpected(where, message, details?)` (warning level, never pages anyone) |
+| An **expected outcome**: a reason the journey plans for (cancelled, not eligible, validation failed) | nothing; mark the line `// expected: <reason>` |
+
+`where` is `<branch>/<listener>`, such as `products/fetchProducts`. A failure is grouped by `[where, reason]`, so keep `reason` a fixed string and put variable facts in `details`. `details` holds ids and counts, never customer data.
+
+The rules:
+
+1. **Report, then dispatch the failure action.** The report goes first because the dispatch runs reducers and other listeners synchronously, and the report has to go out even if one of them throws. The report never changes what the user sees; the failure action does.
+2. **The call site decides.** The same reason can be expected in one journey and a defect in another, so the listener that handles the result decides, reason by reason. The api function never reports, and neither does the reducer. An expected outcome dispatches with `// expected: <reason>` on the dispatch line, so the decision is visible and `ripe-audit` leaves the line alone.
+3. **Only through the branch's api front.** A listener imports the report calls from its own `api/monitoring.ts`, which re-exports exactly the calls it uses. It never imports `@/lib/modules/monitoring` directly. This is the same rule as any other api (see [api.md → Thin Fronts](api.md#thin-fronts-over-libmodules)), and the test mocks it with `vi.mock` like any other api.
+4. **Components never report.** A component dispatches and renders. A render crash is caught by the monitoring driver's root error handler, outside the store.
+
+```typescript
+// store/products/api/monitoring.ts — the front: only the calls this branch uses
+export { reportError, reportFailure } from "@/lib/modules/monitoring";
+```
+
+```typescript
+// store/products/products.listener.ts (excerpt)
+import { reportError, reportFailure } from "./api/monitoring";
+import { getProducts } from "./api/getProducts";
+
+{
+	actionCreator: fetchProducts,
+	effect: async (_, { dispatch }) => {
+		try {
+			const result = await getProducts();
+			if (result.ok) {
+				dispatch(fetchProductsSuccess({ products: result.products }));
+				return;
+			}
+			if (result.reason === "notInRegion") {
+				dispatch(fetchProductsFailure({ reason: result.reason })); // expected: notInRegion
+				return;
+			}
+			reportFailure("products/fetchProducts", result.reason);
+			dispatch(fetchProductsFailure({ reason: result.reason }));
+		} catch (err) {
+			reportError("products/fetchProducts", err);
+			dispatch(fetchProductsFailure({ reason: "serverError" }));
+		}
+	},
+},
+```
+
+Each listener entry that can report ships with two tests: one that asserts the failure was reported, and one that asserts an expected outcome was not. See `building-ripe-tests` → [listener-tests.md → Asserting a Report](../building-ripe-tests/listener-tests.md#asserting-a-report).
+
 ## Workflow Checklist
 
 ```
@@ -299,7 +355,8 @@ Store Branch Progress:
 - [ ] Verify: reducer `if`s guard data invariants only (e.g. member exists before delete/update) — no business decisions, no API calls
 - [ ] Verify: payloads arrive pre-formatted (match state shape)
 - [ ] Verify: service-client types are imported under `api/` only; `types.ts` declares its own (Cardinal Rule 7)
-- [ ] Verify: listeners handle all error cases
+- [ ] Verify: listeners handle all error cases — each one reports, then dispatches, or is marked `// expected: <reason>` (see Reporting failures)
+- [ ] Verify: report calls come from the branch's `api/monitoring.ts`, and no component reports
 - [ ] Verify: no useEffect in components fetching this branch's data
 - [ ] Verify: no `as` in the branch (narrow with `.match`, type predicates, typed factories)
 - [ ] Verify: lint the way CI does — from the repo root with the root config — before every commit

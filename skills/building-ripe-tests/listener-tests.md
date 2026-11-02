@@ -7,6 +7,7 @@
 - Testing a once-only hydration listener
 - Stubbing a service module (`window.mce`, `localStorage`)
 - Asserting that a listener navigated (or corrected the URL)
+- Asserting that a failure was reported, or that an expected outcome was not
 - Debugging "my listener test poisons the next test"
 
 ## Contents
@@ -16,6 +17,7 @@
 - Service-module stubbing
 - Asserting a navigation
 - Asserting absence
+- Asserting a report (reported and not reported)
 - Once-only guard tests
 - Pipeline tests crossing branches
 
@@ -203,6 +205,63 @@ harness.store.dispatch(setSearch({ query: 'a' }));
 await vi.advanceTimersByTimeAsync(50);   // before the 150ms debounce
 expect(actionTypes(harness)).not.toContain('demos/searchExecuted');
 ```
+
+## Asserting a Report
+
+A listener that meets a failure reports it through its branch's `api/monitoring.ts`, then dispatches the failure action. An expected outcome dispatches without a report (see [building-ripe-store → Reporting failures](../building-ripe-store/SKILL.md#reporting-failures)). Both halves are behaviour, and each gets its own `it()`. Mock the branch's monitoring front like any other api, then assert on the mock. Never spy on `console.warn` or reach into `lib/modules/monitoring`: what the seam does with a report is the seam's own test.
+
+```typescript
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
+import type { Listener } from '@/store/types';
+import { fetchProducts, fetchProductsFailure } from '../products.actions';
+
+const api = vi.hoisted(() => ({ getProducts: vi.fn() }));
+const monitoring = vi.hoisted(() => ({ reportFailure: vi.fn(), reportError: vi.fn() }));
+
+vi.mock('../api/getProducts', () => api);
+vi.mock('../api/monitoring', () => monitoring);
+
+async function loadListener(): Promise<Listener[]> {
+	return (await import('../products.listener')).listener;
+}
+
+describe('products.listener — reporting', () => {
+	beforeEach(() => {
+		vi.resetModules();
+		api.getProducts.mockReset();
+		monitoring.reportFailure.mockReset();
+		monitoring.reportError.mockReset();
+	});
+
+	it('reports a timeout, then dispatches the failure', async () => {
+		api.getProducts.mockResolvedValue({ ok: false, reason: 'timeout' });
+		const harness = makeTestHarness(await loadListener());
+
+		harness.store.dispatch(fetchProducts());
+
+		await vi.waitFor(() => expect(harness.dispatched.some((a) => fetchProductsFailure.match(a))).toBe(true));
+		expect(monitoring.reportFailure).toHaveBeenCalledWith('products/fetchProducts', 'timeout');
+	});
+
+	it('does not report notInRegion, an expected outcome', async () => {
+		api.getProducts.mockResolvedValue({ ok: false, reason: 'notInRegion' });
+		const harness = makeTestHarness(await loadListener());
+
+		harness.store.dispatch(fetchProducts());
+
+		await vi.waitFor(() => expect(harness.dispatched.some((a) => fetchProductsFailure.match(a))).toBe(true));
+		expect(monitoring.reportFailure).not.toHaveBeenCalled();
+		expect(monitoring.reportError).not.toHaveBeenCalled();
+	});
+});
+```
+
+- **The mocks come from `vi.hoisted`.** `vi.resetModules()` makes the dynamic import load the listener and its mocked `api/monitoring` again. A factory that returned a new `vi.fn()` would hand the fresh listener a different function from the one the test holds, and `toHaveBeenCalledWith` would fail although the listener reported. A hoisted object gives every load the same functions, and `mockReset()` in `beforeEach` keeps each test's calls its own.
+- **Wait for the failure action, then assert the report.** The listener reports before it dispatches, so once the failure action is in `harness.dispatched` the report has been made, or never will be. That makes the not-reported test sound without a timed pause. A test that asserts `not.toHaveBeenCalled()` straight after `dispatch` passes before the effect has even run.
+- **Assert the where and the reason, not the details.** They are the report's grouping. Add `expect.objectContaining({ … })` as a third argument only when a detail is the point of the test.
+- A thrown exception is the same test with `api.getProducts.mockRejectedValue(new Error('boom'))` and `expect(monitoring.reportError).toHaveBeenCalledWith('products/fetchProducts', expect.any(Error))`.
+- `makeTestHarness` does not change for any of this: the report goes through a mocked module, not through the store.
 
 ## Once-Only Guard Tests
 

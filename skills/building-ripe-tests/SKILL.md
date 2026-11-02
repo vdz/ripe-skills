@@ -252,6 +252,7 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 |---|---|
 | Testing a reducer transition | [reducer-tests.md](reducer-tests.md) |
 | Testing a listener (hydration, debounce, error handling, optimistic) | [listener-tests.md](listener-tests.md) |
+| Asserting a failure was reported, or an expected outcome was not | [listener-tests.md → Asserting a Report](listener-tests.md#asserting-a-report) |
 | Testing a component (RTL + harness + dispatch assertions) | [component-tests.md](component-tests.md) |
 | Testing a derived selector | The Selector Tests section above |
 | Setting up the harness on a fresh project | [ripe-init's store-templates.md](../ripe-init/store-templates.md) |
@@ -263,6 +264,7 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 Test Progress (per branch):
 - [ ] __tests__/<branch>.reducer.test.ts — default state + each action's transition
 - [ ] __tests__/<branch>.listener.test.ts — every listener entry has at least one test
+- [ ] Every reported failure has a reported test, and every expected outcome a not-reported test, against the mocked `../api/monitoring`
 - [ ] __tests__/<branch>.selectors.test.ts — every derived selector has at least one test
 - [ ] Verify: no `configureStore(` outside src/store/store.ts and src/store/__tests__/makeTestHarness.ts
 - [ ] Verify: every listener test that touches a listener with module-level state imports it via dynamic import with vi.resetModules()
