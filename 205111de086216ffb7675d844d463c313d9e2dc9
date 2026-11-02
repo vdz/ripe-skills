@@ -1,0 +1,31 @@
+GLOSSARY.md
+  ec1c1319ce2d9ee3 1-40
+
+docs/adr/0001-error-reporting-seam-and-drivers.md
+  ec1c1319ce2d9ee3 1-14
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "4ffafa61c8b7953a6477880c3f3cf787664d017f",
+  "prompts": {
+    "ec1c1319ce2d9ee3": {
+      "tool": "unknown",
+      "id": "f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 54,
+      "total_deletions": 0,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
