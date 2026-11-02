@@ -201,10 +201,34 @@ rg -n 'as unknown as|as any' src
 
 ---
 
+## STORE-M-FAILURE-UNREPORTED — A listener swallows a failure
+
+**Rule source:** building-ripe-store/SKILL.md → "Reporting failures" (report, then dispatch the failure action; the call site decides whether a reason is an expected outcome); GLOSSARY.md → "Error reporting"
+**Severity:** M — the user sees the failure state, but no engineer hears about it
+**Heuristics:**
+```
+rg -n '\bcatch\s*[({]|dispatch\(\w+(Failure|Failed)\(|\breport(Error|Failure|Unexpected)\(' src/store \
+  --glob '!**/__tests__/**' --glob '!src/store/*/api/**' | rg -v '// expected:'
+```
+One search lists every failure site (a `catch`, a dispatch of a `*Failure` / `*Failed` action) beside every report call, in line order. A line carrying `// expected: <reason>` is the call site marking an expected outcome, so the search drops it. Read the rest in pairs:
+- A `catch` is reported when a `reportError(` line sits inside its braces, usually the next line.
+- A failure dispatch is reported when a `reportFailure(` (or `reportError(`) line sits just above it in the same block.
+- Any other `catch` or failure dispatch is a finding. A `catch` and the failure dispatch inside it are one finding, cited at the `catch` line.
+
+Confirm with `rg -n -B 3 -A 3` around a hit when the pairing isn't obvious from line numbers.
+**False positives:**
+- A `catch` that only rethrows, or only returns on `TaskAbortError` (the listener was cancelled, which is the listener API working as designed).
+- A failure action dispatched by the flow engine or another branch's listener that already reported the same failure. Report once, at the call site that received the failure.
+- A report reached through a helper in the same branch (`reportAndFail(...)`): read the helper; it counts if it calls a report function from the branch's `api/monitoring.ts`.
+**Fix template:** Report, then dispatch. Add `store/<branch>/api/monitoring.ts` re-exporting the calls the branch uses (`export { reportError, reportFailure } from '@/lib/modules/monitoring';`). In a `catch`, call `reportError('<branch>/<listener>', err)` before the failure dispatch. On an `{ ok: false, reason }` answer, call `reportFailure('<branch>/<listener>', result.reason)` before it. When this call site plans for that reason (the user cancelled, the device is ineligible, validation failed), it is an expected outcome: leave it unreported and end the dispatch line with `// expected: <reason>`. See [building-ripe-store → Reporting failures](../../building-ripe-store/SKILL.md#reporting-failures).
+
+---
+
 ## OK — Sections to verify and report compliant
 
 - Every network/platform call lives in `store/<branch>/api/` and is called from a listener → "OK — api grep clean, N api modules, all callers listeners"
 - Service-client types imported under `store/*/api/` only; every state type declared in its branch's `types.ts` → "OK — client types stop at api/, N formatters"
+- Every listener `catch` and failure dispatch reports first or is marked `// expected: <reason>` → "OK — N/N failure sites reported or marked expected"
 - `import.meta.env` read in `config.ts` only → "OK — one env reader"
 - No reducer case assigns `params` or a journey knob; no `resolve<X>Params()` anywhere → "OK — parameters declared in `initialState` only"
 - No `as` assertions in `src` → "OK — 0 casts (as const excepted)"
