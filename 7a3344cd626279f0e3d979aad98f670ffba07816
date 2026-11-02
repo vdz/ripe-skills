@@ -1,0 +1,28 @@
+README.md
+  ec1c1319ce2d9ee3 142-143,146-147,167,178,196,209-234
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "5951198fde7fdbdfe49837f9aef24a7ac31409b1",
+  "prompts": {
+    "ec1c1319ce2d9ee3": {
+      "tool": "unknown",
+      "id": "f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 33,
+      "total_deletions": 5,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: f66cc9f5-01a9-4b27-a8a1-3a4f159e72d7
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
