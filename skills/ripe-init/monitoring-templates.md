@@ -31,53 +31,53 @@ site moves.
 ```typescript
 /** The monitoring context: tags carried by every later report. `release` comes from the driver. */
 export interface MonitoringTags {
-  route?: string;
-  flow?: string;
-  step?: string;
-  carrier?: string;
-  release?: string;
+	route?: string;
+	flow?: string;
+	step?: string;
+	carrier?: string;
+	release?: string;
 }
 
 /** What helps an engineer act on a report: ids, attempt counts, a status code. Never customer data. */
 export type ReportDetails = Record<string, unknown>;
 
 export const REPORT_KINDS = {
-  error: 'error',
-  failure: 'failure',
-  unexpected: 'unexpected',
+	error: 'error',
+	failure: 'failure',
+	unexpected: 'unexpected',
 } as const;
 
 export type ReportKind = typeof REPORT_KINDS[keyof typeof REPORT_KINDS];
 
 export const REPORT_LEVELS = {
-  error: 'error',
-  warning: 'warning',
+	error: 'error',
+	warning: 'warning',
 } as const;
 
 export type ReportLevel = typeof REPORT_LEVELS[keyof typeof REPORT_LEVELS];
 
 /** One report, as the seam hands it to the driver. */
 export interface Report {
-  kind: ReportKind;
-  /** An unexpected state goes out at warning level, so it never pages anyone. */
-  level: ReportLevel;
-  /** Where it happened, as `<branch>/<listener>` — e.g. `products/fetchProducts`. */
-  where: string;
-  /** A failure's reason, an unexpected state's message, or an error's message. */
-  message: string;
-  /** The caught exception. Error reports only. */
-  error?: unknown;
-  details?: ReportDetails;
-  /** What the backend groups this report by. A failure is grouped by `[where, reason]`, so one
-   *  broken call is one issue. Empty leaves grouping to the driver (an error groups by its stack). */
-  group: string[];
+	kind: ReportKind;
+	/** An unexpected state goes out at warning level, so it never pages anyone. */
+	level: ReportLevel;
+	/** Where it happened, as `<branch>/<listener>` — e.g. `products/fetchProducts`. */
+	where: string;
+	/** A failure's reason, an unexpected state's message, or an error's message. */
+	message: string;
+	/** The caught exception. Error reports only. */
+	error?: unknown;
+	details?: ReportDetails;
+	/** What the backend groups this report by. A failure is grouped by `[where, reason]`, so one
+	 *  broken call is one issue. Empty leaves grouping to the driver (an error groups by its stack). */
+	group: string[];
 }
 
 /** The vendor implementation behind the seam. Swapping it changes no call site. */
 export interface MonitoringDriver {
-  report(report: Report): void;
-  /** Merge these tags into the monitoring context. */
-  setContext(tags: MonitoringTags): void;
+	report(report: Report): void;
+	/** Merge these tags into the monitoring context. */
+	setContext(tags: MonitoringTags): void;
 }
 ```
 
@@ -96,19 +96,19 @@ let context: MonitoringTags = {};
 
 /** The driver a new app starts with: prints reports during development, sends them nowhere. */
 export const consoleDriver: MonitoringDriver = {
-  report(report) {
-    if (!isDevBuild) return;
-    console.warn(`[monitoring] ${report.kind} at ${report.where}: ${report.message}`, {
-      level: report.level,
-      group: report.group,
-      details: report.details,
-      error: report.error,
-      context,
-    });
-  },
-  setContext(tags) {
-    context = { ...context, ...tags };
-  },
+	report(report) {
+		if (!isDevBuild) return;
+		console.warn(`[monitoring] ${report.kind} at ${report.where}: ${report.message}`, {
+			level: report.level,
+			group: report.group,
+			details: report.details,
+			error: report.error,
+			context,
+		});
+	},
+	setContext(tags) {
+		context = { ...context, ...tags };
+	},
 };
 ```
 
@@ -137,37 +137,37 @@ export type { MonitoringDriver, MonitoringTags, Report, ReportDetails } from './
 
 /** Report an error: an exception the app caught and recovered from. */
 export function reportError(where: string, error: unknown, details?: ReportDetails): void {
-  const message = error instanceof Error ? error.message : String(error);
-  send({ kind: REPORT_KINDS.error, level: REPORT_LEVELS.error, where, message, error, details, group: [] });
+	const message = error instanceof Error ? error.message : String(error);
+	send({ kind: REPORT_KINDS.error, level: REPORT_LEVELS.error, where, message, error, details, group: [] });
 }
 
 /** Report a failure: an api function's `{ ok: false, reason }` that this call site does not expect. */
 export function reportFailure(where: string, reason: string, details?: ReportDetails): void {
-  send({ kind: REPORT_KINDS.failure, level: REPORT_LEVELS.error, where, message: reason, details, group: [where, reason] });
+	send({ kind: REPORT_KINDS.failure, level: REPORT_LEVELS.error, where, message: reason, details, group: [where, reason] });
 }
 
 /** Report an unexpected state: one the journey should make impossible. Warning level. */
 export function reportUnexpected(where: string, message: string, details?: ReportDetails): void {
-  send({ kind: REPORT_KINDS.unexpected, level: REPORT_LEVELS.warning, where, message, details, group: [] });
+	send({ kind: REPORT_KINDS.unexpected, level: REPORT_LEVELS.warning, where, message, details, group: [] });
 }
 
 /** Merge tags into the monitoring context carried by every later report. */
 export function setMonitoringContext(tags: MonitoringTags): void {
-  try {
-    driver.setContext(tags);
-  } catch {
-    // Monitoring is never allowed to break the app.
-  }
+	try {
+		driver.setContext(tags);
+	} catch {
+		// Monitoring is never allowed to break the app.
+	}
 }
 
 // ── HELPERS ─────────────────────────────────────────────────────
 
 function send(report: Report): void {
-  try {
-    driver.report(report);
-  } catch {
-    // Monitoring is never allowed to break the app.
-  }
+	try {
+		driver.report(report);
+	} catch {
+		// Monitoring is never allowed to break the app.
+	}
 }
 ```
 
@@ -185,60 +185,60 @@ import { reportError, reportFailure, reportUnexpected, setMonitoringContext } fr
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
 afterEach(() => {
-  warn.mockClear();
+	warn.mockClear();
 });
 
 describe('reports in development', () => {
-  it('warns a failure with where, reason and details, grouped by where and reason', () => {
-    reportFailure('products/fetchProducts', 'timeout', { attempt: 2 });
+	it('warns a failure with where, reason and details, grouped by where and reason', () => {
+		reportFailure('products/fetchProducts', 'timeout', { attempt: 2 });
 
-    expect(warn).toHaveBeenCalledWith(
-      '[monitoring] failure at products/fetchProducts: timeout',
-      expect.objectContaining({
-        level: 'error',
-        group: ['products/fetchProducts', 'timeout'],
-        details: { attempt: 2 },
-      }),
-    );
-  });
+		expect(warn).toHaveBeenCalledWith(
+			'[monitoring] failure at products/fetchProducts: timeout',
+			expect.objectContaining({
+				level: 'error',
+				group: ['products/fetchProducts', 'timeout'],
+				details: { attempt: 2 },
+			}),
+		);
+	});
 
-  it('sends an unexpected state at warning level', () => {
-    reportUnexpected('flows/checkout', 'step with no screen');
+	it('sends an unexpected state at warning level', () => {
+		reportUnexpected('flows/checkout', 'step with no screen');
 
-    expect(warn).toHaveBeenCalledWith(
-      '[monitoring] unexpected at flows/checkout: step with no screen',
-      expect.objectContaining({ level: 'warning' }),
-    );
-  });
+		expect(warn).toHaveBeenCalledWith(
+			'[monitoring] unexpected at flows/checkout: step with no screen',
+			expect.objectContaining({ level: 'warning' }),
+		);
+	});
 
-  it('carries the caught exception on an error', () => {
-    const boom = new Error('boom');
-    reportError('session/boot', boom);
+	it('carries the caught exception on an error', () => {
+		const boom = new Error('boom');
+		reportError('session/boot', boom);
 
-    expect(warn).toHaveBeenCalledWith(
-      '[monitoring] error at session/boot: boom',
-      expect.objectContaining({ level: 'error', error: boom }),
-    );
-  });
+		expect(warn).toHaveBeenCalledWith(
+			'[monitoring] error at session/boot: boom',
+			expect.objectContaining({ level: 'error', error: boom }),
+		);
+	});
 
-  it('carries the monitoring context on later reports', () => {
-    setMonitoringContext({ route: '/checkout' });
-    setMonitoringContext({ flow: 'checkout', step: 'payment' });
-    reportFailure('checkout/pay', 'declined');
+	it('carries the monitoring context on later reports', () => {
+		setMonitoringContext({ route: '/checkout' });
+		setMonitoringContext({ flow: 'checkout', step: 'payment' });
+		reportFailure('checkout/pay', 'declined');
 
-    expect(warn).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ context: { route: '/checkout', flow: 'checkout', step: 'payment' } }),
-    );
-  });
+		expect(warn).toHaveBeenCalledWith(
+			expect.any(String),
+			expect.objectContaining({ context: { route: '/checkout', flow: 'checkout', step: 'payment' } }),
+		);
+	});
 
-  it('never throws into its caller', () => {
-    warn.mockImplementationOnce(() => {
-      throw new Error('console gone');
-    });
+	it('never throws into its caller', () => {
+		warn.mockImplementationOnce(() => {
+			throw new Error('console gone');
+		});
 
-    expect(() => reportFailure('products/fetchProducts', 'timeout')).not.toThrow();
-  });
+		expect(() => reportFailure('products/fetchProducts', 'timeout')).not.toThrow();
+	});
 });
 ```
 
@@ -255,14 +255,14 @@ import { reportFailure, reportUnexpected } from '..';
 vi.mock('@/config', () => ({ isDevBuild: false }));
 
 describe('reports outside development', () => {
-  it('prints nothing', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+	it('prints nothing', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    reportFailure('products/fetchProducts', 'timeout');
-    reportUnexpected('flows/checkout', 'step with no screen');
+		reportFailure('products/fetchProducts', 'timeout');
+		reportUnexpected('flows/checkout', 'step with no screen');
 
-    expect(warn).not.toHaveBeenCalled();
-  });
+		expect(warn).not.toHaveBeenCalled();
+	});
 });
 ```
 
@@ -291,13 +291,13 @@ import { setLocation } from '@/store/router/router.actions';
 import { setMonitoringContext } from './api/monitoring';
 
 export const listener: Listener[] = [
-  {
-    actionCreator: setLocation,
-    effect: (action) => {
-      if (!setLocation.match(action)) return;
-      setMonitoringContext({ route: action.payload.location.pathname });
-    },
-  },
+	{
+		actionCreator: setLocation,
+		effect: (action) => {
+			if (!setLocation.match(action)) return;
+			setMonitoringContext({ route: action.payload.location.pathname });
+		},
+	},
 ];
 ```
 
@@ -318,15 +318,15 @@ the reducer has run:
 import { isAnyOf } from '@reduxjs/toolkit';
 import { flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
 
-  {
-    matcher: isAnyOf(flowStart, flowSetCurrent),
-    effect: (action, { getState }) => {
-      if (!flowStart.match(action) && !flowSetCurrent.match(action)) return;
-      const { flowId } = action.payload;
-      const step = getState().flows.byId[flowId]?.currentStep ?? undefined;
-      setMonitoringContext({ flow: flowId, step });
-    },
-  },
+	{
+		matcher: isAnyOf(flowStart, flowSetCurrent),
+		effect: (action, { getState }) => {
+			if (!flowStart.match(action) && !flowSetCurrent.match(action)) return;
+			const { flowId } = action.payload;
+			const step = getState().flows.byId[flowId]?.currentStep ?? undefined;
+			setMonitoringContext({ flow: flowId, step });
+		},
+	},
 ```
 
 ---
@@ -335,25 +335,20 @@ import { flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
 
 ```typescript
 import { describe, expect, it, vi } from 'vitest';
-import type { Location } from 'react-router-dom';
-import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
+import { loc, makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import { setLocation } from '@/store/router/router.actions';
 import { setMonitoringContext } from '../api/monitoring';
 import { listener } from '../monitoring.listener';
 
 vi.mock('../api/monitoring', () => ({ setMonitoringContext: vi.fn() }));
 
-function loc(pathname: string): Location {
-  return { pathname, search: '', hash: '', state: null, key: 'test' };
-}
-
 describe('monitoring context on setLocation', () => {
-  it('tags later reports with the route', async () => {
-    const { store } = makeTestHarness(listener);
+	it('tags later reports with the route', async () => {
+		const { store } = makeTestHarness(listener);
 
-    store.dispatch(setLocation({ location: loc('/products') }));
+		store.dispatch(setLocation({ location: loc('/products') }));
 
-    await vi.waitFor(() => expect(setMonitoringContext).toHaveBeenCalledWith({ route: '/products' }));
-  });
+		await vi.waitFor(() => expect(setMonitoringContext).toHaveBeenCalledWith({ route: '/products' }));
+	});
 });
 ```

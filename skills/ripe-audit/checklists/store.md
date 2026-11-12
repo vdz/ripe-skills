@@ -11,13 +11,13 @@
 rg -nU 'addCase\([^)]+,\s*\(state[^)]*\)\s*=>\s*\{[^}]*\bif\b' src/store
 ```
 For each hit, READ the surrounding case. Apply the test:
-- "Is this data in a consistent state?" → OK (data-invariant guard, e.g. dedupe push, defensive null check)
-- "Should this happen?" → H (business decision, must move to listener)
+- "Is this mechanical care-taking of the stored data?" → OK (dedupe push, cascade delete, defensive null check, re-deriving a cached list)
+- "Should this happen?" → H (a decision; it belongs in a listener, and the reducer only assigns)
 **False positives:**
-- Dedupe (`if (!items.includes(id)) items.push(id)`) — invariant guard.
-- Cascade-delete (`if (state.activeId === deleted) state.activeId = null`) — invariant guard.
-- Null guard (`if (existing) state.byId[id] = {...existing, ...patch}`) — invariant.
-- Re-derive `filteredItems` on mutation — invariant (cache-on-mutation rule).
+- Dedupe (`if (!items.includes(id)) items.push(id)`) — mechanical care-taking.
+- Cascade-delete (`if (state.activeId === deleted) state.activeId = null`) — mechanical care-taking.
+- Null guard (`if (existing) state.byId[id] = {...existing, ...patch}`) — mechanical care-taking.
+- Re-derive `filteredItems` on mutation — mechanical care-taking (cache-on-mutation rule).
 **Fix template:** Split into two named actions; the listener dispatches the appropriate one based on `getState()`. See listeners.md "What CAN live in a reducer".
 
 ---
@@ -233,7 +233,7 @@ Confirm with `rg -n -B 3 -A 3` around a hit when the pairing isn't obvious from 
 - No reducer case assigns `params` or a journey knob; no `resolve<X>Params()` anywhere → "OK — parameters declared in `initialState` only"
 - No `as` assertions in `src` → "OK — 0 casts (as const excepted)"
 - All `createAction` payloads have named-field interfaces → "OK — N/N data-bearing actions follow payload-as-interface"
-- All reducers' `if` guards are data-invariant (not business decisions) → "OK — N reducer guards are all invariant-protecting"
+- All reducers' `if` guards are mechanical care-taking (no decisions) → "OK — N reducer guards are all mechanical care-taking"
 - All derived selectors wrapped in `createSelector` → "OK — N/N `.map/.filter/.slice` selectors memoised"
 - No `setX({ x: boolean })` payloads → "OK — no boolean-toggle action payloads"
 - All listener cross-branch placements correct (lives where it produces data) → "OK — N cross-branch listeners verified"

@@ -138,11 +138,13 @@ it('dispatches setSort when the user picks an option', () => {
 });
 ```
 
-This is faster than `userEvent.selectOptions` and matches the harness's existing `fireEvent.click` patterns. No need for the `userEvent.setup()` ceremony unless the test also has other interactions.
+`userEvent.setup()` is only needed when the test also has other interactions.
 
 ## Turning a Journey Knob for One Test
 
 A component that reads a parameter — a timeout, the skip flag, a check's window — is tested at the shipped values by default, with single tests turning the one knob they exercise. The parameters are the reducer's defaults, so a knob is turned the way the app itself is overridden: a partial state handed to the harness as `preloadedState`. Nothing is mocked; `@/config` is environment and is never mocked for this.
+
+Illustrative: `diagnostics.test-utils` is the trade-in app's own helper; in another project, build the preloaded branch the same way from that branch's reducer defaults.
 
 ```typescript
 import { diagnosticsWith, shippedParams } from '@/store/diagnostics/__tests__/diagnostics.test-utils';
@@ -294,21 +296,3 @@ Inside the component's folder, in `__tests__/`. Imports use `../<file>`:
 import { Toast } from '../Toast';
 import { Toast as ToastInternal } from '../Toast/Toast';   // if needed
 ```
-
-## Worked Examples in the Wild
-
-Real files in the MCE trade-in app (`src/clients/mce/tradein`):
-- `src/components/diagnostics/Touchscreen/__tests__/Touchscreen.test.tsx` — a hardware check driven through
-  the store: the check's listener is registered on the harness, the viewport is fixed, `fireEvent` sweeps
-  the grid cell by cell, and the assertions read the check record (`selectCheck`) and the rendered coverage.
-  Also the `diagnosticsWith({ allowTestSkip: true })` preload for the skip flag.
-
-Real files in `mce-blueprint`:
-- `src/components/Toolbar/__tests__/Toolbar.test.tsx` — canonical shape: a local
-  `renderToolbar(harness)` helper wrapping `<Provider store={harness.store}>`, then click → assert
-  the resulting store state. The Preview toggle block walks all three states (closed, opened, closed
-  again), pairing the user-visible `aria-pressed` attribute with the store value behind it — which is
-  the useful habit: assert what the user sees *and* what the store holds, not one or the other.
-- `src/components/SettingsDrawer/__tests__/SettingsDrawer.test.tsx` — driving a component by
-  *dispatching into the store* (`selectionSet`) instead of passing props, then asserting the
-  edit round-trips back out as `screenUpdated`. Also the fallback case when an id no longer resolves.

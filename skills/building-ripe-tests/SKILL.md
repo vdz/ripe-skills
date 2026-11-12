@@ -7,7 +7,7 @@ description: Writes and modifies tests for Ripe codebases — reducer tests, lis
 
 ## Cardinal Rules
 
-These are non-negotiable. Every other section in this skill assumes them.
+These rules hold for every test in this skill; the sections below build on them.
 
 **1. Tests live in `__tests__/` next to the source — never alongside.**
 Imports use `../<file>` to reach the parent. Enforced by `ripe-audit/checklists/organisation.md → ORG-M-TEST-COLOCATION`.
@@ -38,6 +38,7 @@ A listener test file has `describe('hydration on setLocation')`, `describe('erro
 import { configureStore, createListenerMiddleware, isAction } from '@reduxjs/toolkit';
 import type { EnhancedStore, Middleware, UnknownAction } from '@reduxjs/toolkit';
 import { createMemoryRouter } from 'react-router-dom';
+import type { Location } from 'react-router-dom';
 import type { AppRouter } from '@/router/types';
 import type { Listener, ListenerExtra } from '@/store/types';
 import { reducer } from '@/store/store';
@@ -91,6 +92,11 @@ export function makeTestHarness(listeners: Listener[] = [], options: TestHarness
 	return { store, dispatched, router };
 }
 
+/** A `Location` for a `setLocation` payload: `setLocation({ location: loc('/summary') })`. */
+export function loc(pathname: string): Location {
+	return { pathname, search: '', hash: '', state: null, key: 'default' };
+}
+
 /** Convenience: pluck just the action types from a dispatched list. */
 export function actionTypes(harness: TestHarness): string[] {
 	return harness.dispatched.map((entry) => entry.type);
@@ -99,7 +105,7 @@ export function actionTypes(harness: TestHarness): string[] {
 
 Rule: **never hand-roll a store in a test**. If `makeTestHarness` doesn't fit, that's signal to grow the harness — not to bypass it. The audit's `TEST-M-HAND-ROLLED-STORE` check flags `configureStore(` calls outside `src/store/store.ts` and `src/store/__tests__/makeTestHarness.ts`.
 
-The harness lives in the user's repo, not in this skill. It's scaffolded by [ripe-init's store templates](../ripe-init/store-templates.md). If a project doesn't have it, scaffold from there. A routed app dispatches its own `setLocation` payload — the trade-in app's router branch mirrors only `pathname`, so a test writes `setLocation({ pathname: '/' })` directly; a branch that mirrors a full `Location` keeps a `loc(pathname, search?, hash?)` helper beside the harness.
+The harness lives in the user's repo, not in this skill. The harness source is in this section; `ripe-init` writes it into a new project at `src/store/__tests__/makeTestHarness.ts`. A test dispatches `setLocation({ location: loc('/') })`, with `loc` imported from the harness file.
 
 ### Listener registration in a test
 
@@ -147,6 +153,10 @@ Listener tests and component tests both need a DOM. Annotate the file:
 ```
 
 at the very top. Reducer tests don't need it — pure functions.
+
+## Test dependencies
+
+Listener and component tests need `jsdom`, `@testing-library/react`, `@testing-library/user-event` and `@testing-library/jest-dom` as devDependencies. The Vite config carries a `test` block with `environment: 'node'` and `setupFiles: ['./src/setupTests.ts']`, and `src/setupTests.ts` imports `@testing-library/jest-dom/vitest`. A test file that needs a DOM opts in with `// @vitest-environment jsdom` on its first line. Component tests call `cleanup` in `afterEach`, because Vitest does not expose RTL's auto-cleanup hook without `globals: true`. `ripe-init` scaffolds all of this.
 
 ## Selector Tests
 
@@ -208,18 +218,9 @@ The shapes that make a cast unnecessary:
 
 Doubles live in `__tests__/<name>.test-utils.ts` next to the tests that use them; Vitest does not collect `*.test-utils.ts` as a suite.
 
-## What This Skill Won't Cover
+## Scope
 
-Testing is a black hole. Naming refusals upfront keeps the skill narrow.
-
-- **Mocking philosophy / dependency-injection theory.** Ripe mocks at the service-module boundary (`window.mce`, `localStorage`); the router is a real memory router the harness hands in. Beyond that, no opinions.
-- **Snapshot tests.** Ripe doesn't snapshot. They drift and review noisily.
-- **End-to-end / browser tests.** Out of scope. If a project wants e2e, that's a different skill.
-- **Coverage thresholds.** Coverage as feedback yes; coverage as gate no.
-- **Performance / load testing, visual regression.** Out of scope.
-- **Testing-philosophy debates** (London vs Detroit, classicist vs mockist). The skill is opinionated about *what Ripe does*; silent on what other schools think.
-- **Setting up Vitest from scratch.** That's `ripe-init`'s job.
-- **The TDD loop itself.** That's the `tdd` skill's job — this skill assumes you've decided to write a test.
+Mocking happens at the service-module boundary (`window.mce`, `localStorage`); the router is a real memory router the harness hands in. Ripe writes no snapshot tests (they drift and review noisily), treats coverage as feedback rather than a gate, and leaves e2e to a separate skill. Installing Vitest and its jsdom and RTL packages is `ripe-init`'s job (see Test dependencies above); the red-green-refactor loop is the `tdd` skill's.
 
 ## File Naming Convention
 
@@ -255,7 +256,7 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 | Asserting a failure was reported, or an expected outcome was not | [listener-tests.md → Asserting a Report](listener-tests.md#asserting-a-report) |
 | Testing a component (RTL + harness + dispatch assertions) | [component-tests.md](component-tests.md) |
 | Testing a derived selector | The Selector Tests section above |
-| Setting up the harness on a fresh project | [ripe-init's store-templates.md](../ripe-init/store-templates.md) |
+| Setting up the harness on a fresh project | Copy from The Harness above; `ripe-init` does this at scaffold time |
 | Running the audit's test-quality checks | [ripe-audit/checklists/tests.md](../ripe-audit/checklists/tests.md) |
 
 ## Workflow Checklist
@@ -282,5 +283,5 @@ Test Progress (per branch):
 | `building-ripe-store` skill | The architecture under test |
 | `building-ripe-components` skill | Component shape being tested |
 | `tdd` skill | The red-green-refactor loop (when to write a test) |
-| `ripe-init`'s store-templates.md | Scaffolding `store/__tests__/makeTestHarness.ts` and Vitest config |
+| `ripe-init`'s config-templates.md | Vitest config, `src/setupTests.ts` and the test devDependencies |
 | `ripe-audit/checklists/tests.md` | Test-quality drift checks |

@@ -93,7 +93,7 @@ No. The React Compiler memoises inside the component body; `useSelector`'s equal
 
 ## Parametric Selectors Are Safe by Default
 
-The historical cache-thrash bug (sibling components calling `selectX(state, idA)` and `selectX(state, idB)` evicting each other on every render) is fixed in reselect 5 (bundled with RTK 2.x): `argsMemoize` defaults to `weakMapMemoize`. No special setup needed:
+Parametric selectors are safe by default: reselect 5 (bundled with RTK 2.x) sets `argsMemoize` to `weakMapMemoize`, so each argument keeps its own cache slot and sibling components calling `selectX(state, idA)` and `selectX(state, idB)` do not evict each other. No special setup needed:
 
 ```typescript
 export const selectDemoTags = createSelector(

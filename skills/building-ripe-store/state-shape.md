@@ -22,7 +22,7 @@
 ## Six Rules for State Structure
 
 1. **Single source of truth** — data lives in one place, referenced by ID elsewhere. Duplicated data drifts: two copies means two writers. One canonical copy plus ID references means a single write is seen everywhere.
-2. **Reflects what's shown** — store what the UI displays, not raw API shapes or intermediate computations; those get formatted in the api layer or derived in selectors, so state stays a clean mirror of the screen. — in the branch's own types, never a client's (see [api.md → The App's Own Types](api.md#the-apps-own-types))
+2. **Reflects what's shown** — store what the UI displays, not raw API shapes or intermediate computations; those get formatted in the api layer or derived in selectors, so state stays a clean mirror of the screen, in the branch's own types and never a client's (see [api.md → The App's Own Types](api.md#the-apps-own-types))
 3. **Optimized for access** — arrays for order, objects for O(1) lookup
 4. **Cache on mutation, not read** — compute at write time, not render time
 5. **Features own their branch** — `cart` owns `cart`, `user` owns `user`. Ownership and blast-radius stay obvious: changing a feature's shape touches only its files, and the branch name answers "where does this state live?"
@@ -238,10 +238,6 @@ A sibling field can then join without a migration, a selector never has to ask w
 
 **One bridge between branches.** When a branch keys off another branch's vocabulary (a flow step that *is* a check), exactly one predicate names the bridge — `isInteractiveCheck(stepId): stepId is InteractiveCheck` — and no other code compares the two id spaces. Ordering stays where it is owned (the flow's step list); the lookup branch holds no order of its own.
 
-## Selectors and Memoisation
-
-Moved — selector guidance (inline vs named, plain function vs `createSelector`, the memoisation test, React 19 notes, parametric selectors) lives in [selectors.md](selectors.md).
-
 ## Default State Requirements
 
 Every branch must have complete defaults — no `undefined`:
@@ -292,7 +288,7 @@ export const initialState: DiagnosticsState = {
 
 ## Resume Is `preloadedState`
 
-Persisting a session is a listener's job (a `persistenceListener` that watches the actions worth saving and writes a snapshot through `store/persistence/api/storage.ts`). Reading it back is the **boot's** job, once: `makeStore(router, restoreFrom(await readSavedSession()))`. There is no `sessionRestored` action, no reducer case per branch, no root-reducer wrapper — see [SKILL.md → The Store Root](SKILL.md#the-store-root-reducer-map-rootstate-makestore).
+Persisting a session is a listener's job (a `persistenceListener` that watches the actions worth saving and writes a snapshot through `store/persistence/api/storage.ts`). Reading it back is the **boot's** job, once: `makeStore(router, restoreFrom(await readSavedSession()))`. Resume needs no restore action: the snapshot is `preloadedState`, and the reducers' defaults fill whatever it omits. See [SKILL.md → The Store Root](SKILL.md#the-store-root-reducer-map-rootstate-makestore).
 
 Two consequences for state design:
 

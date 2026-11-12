@@ -10,7 +10,7 @@ description: Initializes a Ripe architecture project in the current working dire
 Ask the user for:
 1. **Project name** — kebab-case (e.g. `my-app`). Used in `package.json` only — all files are written into the current working directory.
 
-Then read `config-templates.md`, `store-templates.md`, `app-templates.md` and `monitoring-templates.md` before creating any files.
+Then read `config-templates.md`, `store-templates.md`, `app-templates.md`, `assets-templates.md` and `monitoring-templates.md` before creating any files.
 
 The app reports from its first commit through the error-reporting seam and the Console driver. The scaffold adds no vendor package: a vendor driver comes later, from the `setup-fe-error-monitoring` skill, behind the same seam.
 
@@ -28,7 +28,7 @@ Replace these placeholders in all templates before writing:
 
 ## File Creation Checklist
 
-Work through these in order. Mark each as done before moving to the next.
+Create these files; the scaffold is done when every entry exists.
 
 ### Configuration
 - [ ] `package.json` — see config-templates.md
@@ -36,6 +36,7 @@ Work through these in order. Mark each as done before moving to the next.
 - [ ] `tsconfig.node.json` — see config-templates.md
 - [ ] `vite.config.ts` — see config-templates.md
 - [ ] `src/vite-env.d.ts` — see config-templates.md
+- [ ] `src/setupTests.ts` — see config-templates.md
 - [ ] `index.html` — see config-templates.md
 - [ ] `.gitignore` — see config-templates.md
 
@@ -46,6 +47,15 @@ Work through these in order. Mark each as done before moving to the next.
 - [ ] `src/components/App/App.tsx` — see app-templates.md
 - [ ] `src/components/App/App.styled.tsx` — see app-templates.md
 - [ ] `src/components/App/index.ts` — see app-templates.md
+- [ ] `src/components/GlobalStyle/GlobalStyle.tsx` — see assets-templates.md
+- [ ] `src/components/GlobalStyle/index.ts` — see assets-templates.md
+
+### Assets: locale and tokens
+- [ ] `src/assets/locales/en.ts` — see assets-templates.md
+- [ ] `src/assets/locales/index.ts` — see assets-templates.md
+- [ ] `src/assets/styles/tokens.css` — see assets-templates.md
+- [ ] `src/assets/styles/localProperties.ts` — see assets-templates.md
+- [ ] `src/assets/styles/__tests__/tokens.test.ts` — see assets-templates.md
 
 ### Store — Root
 - [ ] `src/store/types.ts` — see store-templates.md
@@ -86,7 +96,7 @@ Work through these in order. Mark each as done before moving to the next.
 - [ ] `src/store/monitoring/__tests__/monitoring.listener.test.ts` — see monitoring-templates.md
 
 ### Store — test seam
-- [ ] `src/store/__tests__/makeTestHarness.ts` — see building-ripe-tests/SKILL.md → The Harness
+- [ ] `src/store/__tests__/makeTestHarness.ts` — copy from building-ripe-tests/SKILL.md → The Harness
 
 ### Context & Progress
 - [ ] `CLAUDE.md` — see claude-md-template.md

@@ -28,7 +28,7 @@ This project follows **The Ripe Method** — a strict separation of concerns:
 - **Helpers** live in `lib/utils/` — genuinely pure, reusable functions called *from* listeners; no Redux, no decisions of their own. This keeps listeners thin and lets pure logic be unit-tested without a store. Deep implementations fronted by an `api/` function (a bridge, a codec) live in `lib/modules/`.
 - **I/O** — every network or platform call is a function in `store/<branch>/api/`, called only from a listener. `config.ts` is the one reader of `import.meta.env`.
 
-## TSX Return Statement Rules (CRITICAL)
+## TSX Return Statement Rules
 1. Semantic names only — no implementation names
 2. Two-level alias pattern
 3. No ternaries or className assembly in JSX — variants are `data-*` attributes
@@ -39,8 +39,8 @@ This project follows **The Ripe Method** — a strict separation of concerns:
 
 ## Import Conventions
 ```typescript
-// Semantic primitives — from barrel
-import { Answers, Answer, TextEntry } from "@/components/Primitives";
+// Copy from the locale, never a literal in the JSX
+import { fill, text } from "@/assets/locales";
 
 // Local aliases — from component's own styled file
 import { Header, Title, Content, Actions } from "./ComponentName.styled";
@@ -50,8 +50,8 @@ import { Header, Title, Content, Actions } from "./ComponentName.styled";
 ```
 src/
 ├── assets/
-│   ├── locales/       # Typed copy — `text` (en.ts); components never hold literals
-│   └── styles/        # tokens.css — design tokens as CSS variables, the layer order
+│   ├── locales/       # Typed copy: `text` and `fill` (index.ts), the English resource (en.ts)
+│   └── styles/        # tokens.css (tokens + layer order), localProperties.ts, __tests__/tokens.test.ts
 ├── config.ts          # Bare consts; the only reader of import.meta.env
 ├── lib/
 │   ├── utils/         # Pure helpers called from listeners (no Redux)
@@ -67,20 +67,33 @@ src/
 │   └── router/        # React Router ↔ Redux bridge
 ├── components/        # Every React component; grouping folders allowed
 │   ├── App/           # Root component with setLocation bridge
-│   └── GlobalStyle/   # Reset + base layers; imports tokens.css
-├── routes/
+│   └── GlobalStyle/   # Reset + base layers; imports tokens.css first
+├── router/
 │   ├── router.ts      # createAppRouter() — made in main.tsx, handed to listeners
-│   ├── routes.tsx      # Route tree
+│   ├── routes.tsx     # Route tree
 │   └── types.ts       # AppRouteObject
-└── main.tsx           # Entry point — createAppRouter(), then makeStore(router) once
+├── setupTests.ts      # Registers the jest-dom matchers for every test
+└── main.tsx           # Entry point — createAppRouter(), makeStore(router) once, GlobalStyle
 ```
+
+Added later, as the app grows: feature branches under `store/<branch>/` (with `api/`), the flow
+engine under `store/flows/`, shared controls under `components/primitives/`, client and theme
+overlays under `assets/styles/clients/` and `assets/styles/themes/`, and a `ui` branch when the
+theme becomes switchable.
 
 ## Skills to Follow
 - `building-ripe-store` — slices, actions, reducers, listeners, API functions
 - `building-ripe-components` — component anatomy, semantic TSX, two-level aliases
 - `building-ripe-routing` — React Router + setLocation bridge
+- `building-ripe-flows` — sequential journeys on the flow engine
 - `building-ripe-tests` — reducer/listener/selector/component tests, the test harness
 - `ripe-audit` — standards review before merge
+- `ripe-overview` — project state report
+
+## Ripe deviations
+Intentional divergences from the Ripe skills. `ripe-audit` reads this section, marks a finding that matches an entry `(Skip)`, and reports code that has drifted from its entry.
+
+{None yet. One bullet per deviation: the rule or audit ID, what this project does instead, where, and why. For example: `STORE-M-ENV-OUTSIDE-CONFIG` — `src/legacy/env.ts` reads `import.meta.env` because the legacy bridge needs it at import time.}
 
 ## Build & Dev
 ```bash
@@ -91,12 +104,11 @@ npm run typecheck     # type check
 npm run lint          # from the repo root when the app lives in a monorepo — CI lints from there
 ```
 
-## Backend Contracts (DO NOT CHANGE)
-{List API endpoints, signing, logging format. Remove this section if no backend yet.}
+## Backend Contracts
+{List API endpoints, signing, logging format. These are fixed by the backend; change them only with the backend team. Remove this section if no backend yet.}
 
 ## Testing
 - **Tests go in `__tests__/` subdirectories** — never alongside source
 - **Harness:** `store/__tests__/makeTestHarness.ts`; test doubles are typed factories in `*.test-utils.ts`, never casts
-- **Framework:** Vitest with jsdom
-- **Total:** 0 tests
+- **Framework:** Vitest in the `node` environment; a test that needs a DOM starts with `// @vitest-environment jsdom`. Component tests use React Testing Library, `userEvent` and the jest-dom matchers `src/setupTests.ts` registers
 ```

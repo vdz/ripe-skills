@@ -27,9 +27,14 @@ Replace `PROJECT_NAME` with the actual project name before writing.
     "styled-components": "^6.1.0"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.0",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "jsdom": "^28.1.0",
     "typescript": "^5.5.0",
     "vite": "^7.3.1",
     "vitest": "^5.0.5"
@@ -90,18 +95,29 @@ Replace `PROJECT_NAME` with the actual project name before writing.
 
 ## vite.config.ts
 
+The `test` block is Vitest's; the triple-slash reference types it on Vite's `defineConfig`. Tests run
+in `node` by default, and a test file that needs a DOM (a component test, a listener that touches
+`window`) starts with `// @vitest-environment jsdom`.
+
 ```typescript
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
 export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
-  },
+	plugins: [react()],
+	resolve: {
+		alias: {
+			'@': path.resolve(__dirname, './src'),
+		},
+	},
+	test: {
+		environment: 'node',
+		setupFiles: ['./src/setupTests.ts'],
+		// Vitest blanks CSS by default; the token-contract test reads stylesheets as `?raw` text.
+		css: { include: [/\.css\?raw$/] },
+	},
 });
 ```
 
@@ -113,6 +129,17 @@ Vite's client types, so `import.meta.env` in `src/config.ts` typechecks.
 
 ```typescript
 /// <reference types="vite/client" />
+```
+
+---
+
+## src/setupTests.ts
+
+Runs before every test file. Registers the jest-dom matchers (`toBeInTheDocument`,
+`toHaveAttribute`, ...) on Vitest's `expect`, and types them.
+
+```typescript
+import '@testing-library/jest-dom/vitest';
 ```
 
 ---

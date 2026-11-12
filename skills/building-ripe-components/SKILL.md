@@ -104,11 +104,11 @@ If a component grows too large, the answer isn't "extract more helpers to module
 
 ### Indentation
 
-Tabs throughout — for `.tsx`, `.styled.tsx`, `.ts`. **Matches the ESLint rule (`indent: ["error", "tab"]`) enforced in the monorepo.** Configure your editor: tab width 4 is fine, but the character must be a tab.
+Tabs throughout — for `.tsx`, `.styled.tsx`, `.ts`. **Matches the project's ESLint `indent: ["error", "tab"]` rule.** Configure your editor: tab width 4 is fine, but the character must be a tab.
 
 ## Types File
 
-**Every component-specific type or interface lives in the component's adjacent `types.ts` — NEVER declared inline in the `.tsx`.** This is unconditional. It holds for a lone `Props` interface with no store derivation, and even for a trivial one like `{ children: React.ReactNode }`. There is no size or shape exception: if it's a type the component owns, it goes in `types.ts`.
+**Every component-specific type or interface lives in the component's adjacent `types.ts`, including a lone `Props` interface and trivial ones like `{ children: ReactNode }`; the audit (COMPONENT-M-INLINE-TYPE) grades an inline one.** Deriving from store types is one case the file handles, not the condition for having it.
 
 The `.tsx` then imports its props type:
 
@@ -116,7 +116,7 @@ The `.tsx` then imports its props type:
 import type { ProductCardProps } from './types';
 ```
 
-Deriving from store types (rather than duplicating) is just ONE case this file handles — it is NOT the condition that decides whether a `types.ts` exists. When a prop mirrors store state, derive it so it stays in sync automatically:
+When a prop mirrors store state, derive it from the store type rather than duplicating it, so it stays in sync automatically:
 
 ```typescript
 // types.ts — store-derived
@@ -128,7 +128,7 @@ export interface ProductCardProps {
 }
 ```
 
-A purely-local props type — no store import at all — ALSO lives in `types.ts`, never inline:
+A purely local props type, with no store import, lives in `types.ts` the same way:
 
 ```typescript
 // types.ts — purely local, no store derivation
@@ -142,7 +142,7 @@ export interface PanelLayoutProps {
 }
 ```
 
-JSDoc every interface field — the monorepo requires it, with a unit suffix on any measured quantity.
+JSDoc every interface field (the lint config requires it), with a unit suffix on any measured quantity.
 
 Two questions decide which `types.ts` a type lives in, and whether the file exists at all:
 
@@ -263,7 +263,7 @@ Short single-dispatch lambdas ARE fine in the return:
 function handleNext() { dispatch(flowDone()); }
 ```
 
-Multi-line handlers should be extracted to SETUP.
+Multi-line handlers are extracted to a function in the HELPERS band below the return.
 
 ### Other JSX Rules
 
@@ -411,7 +411,7 @@ const panels = [
 - A family of very similar components that render together, where grouping and automating their rendering makes the composition *easier* to understand than listing them out.
 - An A/B-testing mechanism, where which variant renders is runtime data by nature.
 
-If you think you've hit one of these, ask — don't decide alone.
+If you think you've hit one of these, ask — don't decide alone. The engineer who owns the ticket approves. When no one is available, build the explicit composition and note the candidate exception in the hand-off.
 
 ### The JSX Is the Step List; a Host Takes Its Screen as `children`
 
@@ -450,13 +450,13 @@ export function DtlTestStep({ flowId, step, children }: DtlTestStepProps) {
 }
 ```
 
-Two shapes this replaces, both findings: a `Record<string, (props: StepProps) => ReactElement>` registry keyed by step id, which is the config array again with functions for values; and a host that renders its own frame *over* the library screen, which clips a check that owns the viewport and misplaces taps judged by coordinate. The host wraps; the journey lists.
+Two shapes to avoid, both audit findings: a `Record<string, (props: StepProps) => ReactElement>` registry keyed by step id, which is the config array again with functions for values; and a host that renders its own frame *over* the library screen, which clips a check that owns the viewport and misplaces taps judged by coordinate. The host wraps; the journey lists.
 
 Use styled-component inheritance for shared visual patterns (`styled(Card)` in step's `.styled.tsx`).
 
 ## Clean Return Statement
 
-No logic in JSX. Extract ternaries to helpers; compute a variant's `data-*` value in SETUP:
+No logic in JSX. Extract ternaries to helpers; a variant's `data-*` value is a helper called from the return like any derived value:
 
 ```typescript
 // ❌ Ternary in JSX
@@ -497,7 +497,7 @@ const branches = { b1: { result: "Return to Customer", reason: "working, no faul
 
 - **Passive and reactive** — reads state, dispatches actions, nothing else
 - **Nothing a component shows is component state.** A check's phase, a countdown, a live progress record, an open disclosure, a step's draft answer — each is store state a listener wrote or `useFlowStep(flowId, step).data` the step set through `setData`. A `REVISIT` or "UI-only" comment does not license a `useState`; see [patterns.md → No `useState`](patterns.md#no-usestate--reflect-everything-in-the-store).
-- **Application logic lives in listeners.** Components dispatch intents; listeners own business decisions, side effects, and any resulting state/feedback (toasts, errors). Service modules (Native bridges, async persistence libraries, third-party SDKs) are exempt — their internals are blackboxes from the app's POV. See [building-ripe-store/listeners.md → Service Modules](../building-ripe-store/listeners.md#service-modules--exempt-from-all-logic-in-listeners).
+- **Application logic lives in listeners.** Components dispatch intents; listeners own business decisions, side effects, and any resulting state/feedback (toasts, errors). Service modules (native bridges, async persistence libraries, third-party SDKs) keep their own internals, and a listener reaches one through the branch's `api/` function. See [building-ripe-store/listeners.md → Service Modules](../building-ripe-store/listeners.md#service-modules).
 - **No business logic** — no API calls, no complex decisions, no `useState`
 - **Never trigger data loading** — data should already be in the store when rendering
 - **Navigation is OK** — `useNavigate` for user actions, `useParams` for route params
@@ -519,7 +519,7 @@ const branches = { b1: { result: "Return to Customer", reason: "working, no faul
 - [ ] Journey parameters (timeouts, skip flags) are selected from the branch's defaults (`select<Check>Params(state, step)`, `selectAllowTestSkip`), not props
 - [ ] File is ~100 lines or under (over = a second responsibility crept in — split it out, don't trim)
 - [ ] Tests in __tests__/ subdirectory
-- [ ] Root lint passes (`pnpm run lint` from the repo root, not only the app's) before the commit
+- [ ] Lint passes from the repo root (the project's lint script) before the commit
 ```
 
 **Import aliasing:** Use `@` for `src/` (e.g., `@/store/products/types`, `@/assets/locales`).

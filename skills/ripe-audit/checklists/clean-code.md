@@ -47,9 +47,9 @@ Thresholds (defaults; tune per project's CLAUDE.md if it sets stricter ones):
 - Find every field in every `interface XState`.
 - For each field, grep for reads:
   ```
-  rg "state\.X\.fieldName|select\w+.*fieldName" src/
+  rg "state\.<Branch>\.<field>|select\w+.*<field>" src/
   ```
-- Flag fields with no reads outside the reducer that writes them.
+- Flag fields with no reads outside the reducer that writes them. Substitute `<Branch>` and `<field>` per field.
 **False positives:**
 - Fields read only inside the reducer (other cases reference them) — these are working state, OK.
 **Fix template:** Delete the field. If it's set in N reducer cases, delete those too. Update tests.
@@ -62,9 +62,9 @@ Thresholds (defaults; tune per project's CLAUDE.md if it sets stricter ones):
 **Heuristics:**
 - For each `createAction(...)` export, grep for `dispatch(actionName`:
   ```
-  rg -n 'dispatch\(actionName\(' src/
+  rg -n 'dispatch\(<actionName>\(' src/
   ```
-- Flag actions with zero dispatch sites.
+- Flag actions with zero dispatch sites. Substitute `<actionName>` per action.
 **Fix template:** Delete the action, its payload interface, and any reducer cases. Update tests.
 
 ---

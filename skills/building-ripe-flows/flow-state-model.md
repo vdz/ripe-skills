@@ -22,7 +22,7 @@ A flow's state splits across two homes (ADR-0004):
 
 **R1 — engine intake.** The `flows` branch: `flows.byId[flowId] = { status, steps, currentStep, data }`, where `data` is **step-scoped intake** (`data[stepId]`), written live via `setStepData`. The engine owns intake so every decision point in the brain reads the latest context. This is where user answers and probe results live — `data.triage.mode`, `data.connectivity.signal`, `data.storage.freedGB`.
 
-A flow's declaration in `flows.reducer.ts` starts every flow with `data: {}`. There is no `initialData` seed: `flowStart` replay hard-clears `data` to `{}`, so a seed would survive only until the first replay and a step could never rely on it — a step that needs a starting value writes it on entry (the async-intake listener). `[contract-only]` Older engines carried an optional `initialData` on the definition object with exactly that asymmetry; the trade-in app dropped it with the definitions.
+A flow's declaration in `flows.reducer.ts` starts every flow with `data: {}`. There is no `initialData` seed: `flowStart` replay hard-clears `data` to `{}`, so a seed would survive only until the first replay and a step could never rely on it — a step that needs a starting value writes it on entry (the async-intake listener).
 
 **R2 — feature conclusions.** An *optional* feature branch, existing only for feature-specific state that is **not** step intake: derived conclusions, summaries, or state consumed outside the flow. `troubleshoot.report` — derived by `buildReport(flow.data)` on reaching `summary` — is R2. Raw intake stays in R1.
 
@@ -37,7 +37,7 @@ For any value a flow holds, ask:
 
 `data.battery.ok` (the user's answer on the battery step) is R1. `report.health` (a verdict computed from *all* steps, shown after the flow and consumed by the caller) is R2. When in doubt, it's R1 — the bar for a new branch is high (see the simplicity gate).
 
-**Anti-pattern: duplicating intake into R2.** The first `troubleshoot` attempt mirrored `battery` / `wifi` step data into `troubleshoot.battery` / `.wifi`. That's redundant — the intake already lives in R1, and now two places can disagree. R2 holds only what R1 *doesn't*: the derived conclusion.
+**Anti-pattern: duplicating intake into R2.** Mirroring `battery` / `wifi` step data into `troubleshoot.battery` / `.wifi` is redundant: the intake already lives in R1, and now two places can disagree. R2 holds only what R1 *doesn't*: the derived conclusion.
 
 ## Most Flows Have No Reducer
 
@@ -53,8 +53,8 @@ Before adding a reducer to a flow, confirm it has genuine R2 state. If everythin
 
 | | Shape | Proven in | Reach for it when |
 |---|---|---|---|
-| **A** | **Owned domain branch + one-way projection out.** The feature owns a reducer (the atom is the source of truth) and MIRRORS a generic summary into `flows.data` for foreign listeners — never reading it back. | DTL `diagnostics` (`TestAtom`) — projection at `mce-dtl/src/lib/feature/diagnostics.listener.ts:69-80` | The feature has genuine domain state with an in-step lifecycle (running → done → retried) that other features only *observe*. |
-| **B** | **No branch at all — verdicts live in the engine's data bag.** Decision logic is pure utils + a listener; each step's verdict is written into `flows.data[step]` via `setStepData` and read back with `selectStepData`. | VFUK `eligibility` — verdict shape at `mce .../store/eligibility/eligibility.intake.ts:68-87` | The extension is *decision logic*, and everything it produces is genuinely step-scoped. The default: no new branch to justify. |
+| **A** | **Owned domain branch + one-way projection out.** The feature owns a reducer (the atom is the source of truth) and MIRRORS a generic summary into `flows.data` for foreign listeners — never reading it back. | DTL `diagnostics` (`TestAtom`) | The feature has genuine domain state with an in-step lifecycle (running → done → retried) that other features only *observe*. |
+| **B** | **No branch at all — verdicts live in the engine's data bag.** Decision logic is pure utils + a listener; each step's verdict is written into `flows.data[step]` via `setStepData` and read back with `selectStepData`. | VFUK `eligibility` | The extension is *decision logic*, and everything it produces is genuinely step-scoped. The default: no new branch to justify. |
 | **C** | **Owned domain branch that also *reads* the flow's intake.** The feature owns its branch (device dimensions, a pricing pipeline) and pulls the flow's verdict table through the engine's public selectors to do its job. | MCE trade-in `diagnostics` — `{ checks: Record<CheckId, CheckState> }`, every check present from the first render, no ordering of its own; it learns which check a step is through `isInteractiveCheck(step)`, the one bridge from the flow, and mirrors nothing back into `flows.data`. `tradein` is a second C beside it: `tradein.listener.ts` reads the verdicts through `selectVerdictOf` to price | The feature owns state of its own **and** needs the flow's intake as input (pricing needs the verdicts). The read goes through public selectors — that is what keeps it legal. |
 
 Notes that keep the shapes honest:
@@ -65,14 +65,14 @@ Notes that keep the shapes honest:
 
 ## The R2 Amendment — an Owned Domain Reducer `[contract-only]`
 
-*Shape A's canonical example. Proven in `@mcesystems/dtl`'s `diagnostics` slice (`src/lib/feature/diagnostics.{types,reducer,listener}.ts`); recorded as the ADR-0004 amendment (2026-06-23). Not in `ripe-flows` code.*
+*Shape A's canonical example. Proven in `@mcesystems/dtl`'s `diagnostics` slice; recorded as the ADR-0004 amendment.*
 
 The R1/R2 split sharpens from "conclusions vs intake" to **altitude-scoped**: the engine holds *journey-altitude* step intake; a feature MAY own a reducer for its own *semantic* data at its own altitude when it has genuine domain state beyond a summary.
 
 DTL's `diagnostics.reducer` owns a `TestAtom` — the test's *home*, not a step's intake:
 
 ```typescript
-// [contract-only] @mcesystems/dtl — diagnostics.types.ts (shape)
+// [contract-only] @mcesystems/dtl diagnostics types (shape)
 interface TestAtom {
 	id: string;
 	status: TestStatus;                 // idle | running | done …
@@ -100,7 +100,7 @@ If your flow is a wizard collecting answers, you are not here — you are at R1 
 Under the coupling rule, shape A has three seam directions:
 
 - **DRIVE-IN** — dispatch engine/feature actions (`testStart`/`testDone` from the step component).
-- **READ-IN** — selectors return *view-models*, not raw shape (`selectProgress` returns a memoised tally, not the atom map — `mce-dtl/src/lib/feature/diagnostics.selectors.ts:43-58`; the retry *ceiling* is enforced in the `useRetry` view-model, not the reducer).
+- **READ-IN** — selectors return *view-models*, not raw shape (`selectProgress` returns a memoised tally, not the atom map; the retry *ceiling* is enforced in the `useRetry` view-model, not the reducer).
 - **MIRROR-OUT** — the feature writes a generic `{ status, verdict }` summary into `flows.data[step]` via `setStepData`, purely so foreign listeners that speak only generic step-data can react.
 
 The projection is **duplicated truth by design and must stay one-way**: the atom is authoritative; `flows.data` is a mirror the feature *writes* and *never reads back* (grep-verified in DTL — the only reader of the mirror is a display-only dev harness). Nothing in the type system enforces this — a reviewer holds the invariant. The *listener-side* rule for where to guard the projection vs the cursor move (inert vs disruptive) is in [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule-contract-only).
@@ -125,4 +125,4 @@ Four rules:
 
 The question to ask: **"Can I name every distinct concern at a glance, and does each earn its place?"**
 
-> **Don't teach the rejected first draft.** An earlier version proposed a hard "sub-tree budget ≤ 3 nodes". The owner rejected it as untruthful: fan-out legitimately grows toward the leaves (a `byId` with 60 keys is one concern, not 60). It measured node count instead of comprehensibility. Teach the displacement audit + the glanceability question, never a node count.
+> **Judge by comprehension, not node count.** Use the displacement audit and the glanceability question; do not impose a numeric sub-tree budget. Fan-out legitimately grows toward the leaves (a `byId` with 60 keys is one concern, not 60).

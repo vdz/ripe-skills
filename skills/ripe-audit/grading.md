@@ -7,11 +7,11 @@ Each finding gets one severity. The auditor auto-grades per the rules below; the
 A skill-mandated rule is violated AND the violation affects correctness, security, or maintainability at scale.
 
 Examples:
-- Reducer with a business-decision `if` (vs an allowed data-invariant guard — see store/B6)
+- Reducer with a business-decision `if` (vs allowed mechanical care-taking such as dedupe or cascade delete — see STORE-H-REDUCER-DECISION)
 - Action with bare-primitive payload (`createAction<string>`)
 - Component fetching its own data on mount via `useEffect(fetchX)`
 - `setLocation` listener branch without an idempotency guard (entry OR exit)
-- Use of `useState` in a non-atomic component
+- `useState` in a non-atomic component that shadows app-visible state (the checklist grades the rest M)
 - Any transient prop on a styled component (`$active`, `$size`, etc.)
 - Missing handler on a `<button>` / `<input>` / `<a>` interactive element
 
@@ -26,7 +26,6 @@ Examples:
 - Derived selector returning `.map() / .filter() / .slice()` without `createSelector`
 - `patch: Partial<XState>` action on a tagged-union state machine (vs per-phase actions)
 - Child component takes a full entity object instead of an ID
-- Component file > 150 lines
 - Helper at module scope that closes over nothing AND is only used in one component (should be in HELPERS)
 
 M findings get fixed as drive-bys when the file is touched, or batched into a cleanup PR.
@@ -36,6 +35,7 @@ M findings get fixed as drive-bys when the file is touched, or batched into a cl
 Nuance, debatable, or pragmatic deviation. **Flag-but-don't-fix** unless it recurs. The audit may SUGGEST splits but never apply them.
 
 Examples:
+- Component file > 150 lines (suggest a split)
 - Two tightly-coupled variant components in one file
 - Module-level helper that could be in HELPERS but is fine where it is
 - Long but cohesive JSX subtree (still readable in one sitting)

@@ -27,6 +27,6 @@ components/
   ```css
   .row[data-status='done'] { opacity: .6; }
   ```
-- **RTL/i18n**: all copy comes from `assets/locales/he.ts`. Use logical CSS properties (`margin-inline-start`).
+- **RTL/i18n**: all copy comes from `assets/locales/<lang>.ts` (e.g. `he.ts`). Use logical CSS properties (`margin-inline-start`) so RTL works.
 - **Test ids**: `data-testid="task-row"` on anything e2e touches.
 - **Forms** post to Server Actions (`<form action={setStatusAction}>`). They work without JS.

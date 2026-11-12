@@ -7,7 +7,8 @@ Files in `src/`. Replace `PROJECT_NAME` where noted.
 ## src/main.tsx
 
 Entry point. Makes the router, then the store — which hands the router to every listener as
-`extra` — then wraps the app in the Redux Provider and renders the router.
+`extra` — then wraps the app in the Redux Provider and renders `GlobalStyle` (the one global
+stylesheet entry point, see assets-templates.md) above the router.
 
 ```tsx
 import React from 'react';
@@ -16,16 +17,18 @@ import { Provider } from 'react-redux';
 import { RouterProvider } from 'react-router-dom';
 import { makeStore } from '@/store';
 import { createAppRouter } from '@/router/router';
+import { GlobalStyle } from '@/components/GlobalStyle';
 
 const router = createAppRouter();
 const store = makeStore(router);
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <Provider store={store}>
-      <RouterProvider router={router} />
-    </Provider>
-  </React.StrictMode>
+	<React.StrictMode>
+		<Provider store={store}>
+			<GlobalStyle />
+			<RouterProvider router={router} />
+		</Provider>
+	</React.StrictMode>
 );
 ```
 
@@ -43,21 +46,21 @@ import { setLocation } from '@/store/router/router.actions';
 import { AppWrapper } from './App.styled';
 
 export function App() {
-  // ═══ SETUP ═══
-  const dispatch = useAppDispatch();
-  const location = useLocation();
+	// ═══ SETUP ═══
+	const dispatch = useAppDispatch();
+	const location = useLocation();
 
-  // ═══ BRIDGE: Router → Store ═══
-  useEffect(() => {
-    dispatch(setLocation({ location }));
-  }, [location]);
+	// ═══ BRIDGE: Router → Store ═══
+	useEffect(() => {
+		dispatch(setLocation({ location }));
+	}, [location]);
 
-  // ═══ RETURN ═══
-  return (
-    <AppWrapper>
-      <Outlet />
-    </AppWrapper>
-  );
+	// ═══ RETURN ═══
+	return (
+		<AppWrapper>
+			<Outlet />
+		</AppWrapper>
+	);
 }
 ```
 
@@ -65,11 +68,15 @@ export function App() {
 
 ## src/components/App/App.styled.tsx
 
+The root owns the ground and ink, read from the tokens; `body` carries none.
+
 ```tsx
 import styled from 'styled-components';
 
 export const AppWrapper = styled.div`
-  min-height: 100vh;
+	min-height: 100vh;
+	background: var(--color-background);
+	color: var(--color-ink);
 `;
 ```
 
@@ -94,8 +101,8 @@ import type { IndexRouteObject, NonIndexRouteObject, createHashRouter } from 're
 
 /** A route with the app's vocabulary name. */
 export type AppRouteObject =
-  | (IndexRouteObject & { name: string })
-  | (Omit<NonIndexRouteObject, 'children'> & { name: string; children?: AppRouteObject[] });
+	| (IndexRouteObject & { name: string })
+	| (Omit<NonIndexRouteObject, 'children'> & { name: string; children?: AppRouteObject[] });
 
 /** The app's router: the hash one in the app, a memory one in a test. Both are
  *  the same data router, so a listener navigates either the same way. */
@@ -113,14 +120,14 @@ import type { AppRouteObject } from './types';
 import { App } from '@/components/App';
 
 export const routes: AppRouteObject[] = [
-  {
-    name: 'root',
-    path: '/',
-    element: <App />,
-    children: [
-      // Add page routes here
-    ],
-  },
+	{
+		name: 'root',
+		path: '/',
+		element: <App />,
+		children: [
+			// Add page routes here
+		],
+	},
 ];
 ```
 
@@ -139,6 +146,6 @@ import type { AppRouter } from './types';
 
 /** The app's router. Made once, in main.tsx, before the store. */
 export function createAppRouter(): AppRouter {
-  return createHashRouter(routes);
+	return createHashRouter(routes);
 }
 ```

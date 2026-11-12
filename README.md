@@ -146,33 +146,54 @@ Fifteen skills that teach Claude Code the complete Ripe architecture, test it, a
 | **`building-ripe-flows`** | Sequential user journeys on the flow engine: steps, the brain listener that decides transitions, gates, sub-flows, step URLs, renovating a config-driven wizard |
 | **`building-ripe-tests`** | Reducer tests, listener tests via `makeTestHarness` (including asserting a report), behaviour-level component tests with RTL. Five cardinal rules; explicit scope refusals (no snapshots, no e2e, no coverage thresholds). |
 | **`ripe-audit`** | Sweep a Ripe codebase for maintenance quality. Produces an interactive HTML report at `<project>/docs/audits/` with H/M/L-graded findings the reviewer can comment on. Flags a listener that swallows a failure (`STORE-M-FAILURE-UNREPORTED`). |
-| **`ripe-overview`** | Reads the project and writes about it. A magazine-column-style HTML at `<project>/docs/overview/` with current state, history, simplicity radar (state / logic / TSX / routing / docs), and leverage picks. Auto dark/light mode by local hour. |
+| **`ripe-overview`** | Reads the project and writes about it. A magazine-column-style HTML at `<project>/docs/overview/` with current state, history, a simplicity score, and leverage picks. Auto dark/light mode by local hour. |
 | **`ripe-next-*`** (7) | The Ripe Method on Next.js 16.4+ App Router: `ripe-next-init`, `-components`, `-routing`, `-data` (Server Components, Server Actions, Cache Components), `-client-state`, `-flows`, `-tests` |
 
-Skills follow [Anthropic's best practices](https://docs.anthropic.com/en/docs/agents-and-tools/agent-skills/best-practices) — all SKILL.md files under 500 lines. Reference material uses progressive disclosure (loaded only when needed):
+Skills follow [Anthropic's best practices](https://docs.anthropic.com/en/docs/agents-and-tools/agent-skills/best-practices); reference material uses progressive disclosure (loaded only when needed):
 
 <details>
 <summary><strong>Full skill architecture</strong></summary>
 
 ```
 building-ripe-components/
-  SKILL.md                 238 lines  Component patterns
+  SKILL.md                            Component patterns
   patterns.md                         Before/after examples
   styled.md                           Naming conventions
 
 building-ripe-store/
-  SKILL.md                 148 lines  Navigator: cardinal rules + common-tasks matrix
+  SKILL.md                            Navigator: cardinal rules + common-tasks matrix
   creating-a-branch.md                End-to-end walkthrough for new branches
   action-payloads.md                  Payload-as-interface rule, naming, pitfalls
   state-shape.md                      State shape design + filteredItems projections
   listeners.md                        Listener patterns + preemptive hydration
   api.md                              Thin fronts over lib/modules, honest results
+  selectors.md                        Selectors reference
+  testing.md                          Testing a new branch
 
 building-ripe-routing/
-  SKILL.md                 289 lines  Routing patterns
+  SKILL.md                            Routing patterns
+  setup.md                            Routing setup reference
+  hydration.md                        Route-driven hydration and cleanup reference
+  navigation.md                       Navigation reference
+
+building-ripe-flows/
+  SKILL.md                            Navigator for the flow engine
+  creating-a-flow.md                  End-to-end walkthrough
+  flow-state-model.md                 Intake, conclusions, the simplicity gate
+  the-brain-listener.md               The feature listener that decides transitions
+  flow-components.md                  Host, steps, and the mount-once contract
+  gates-and-preflight.md              Preconditions as flow steps
+  flow-tests.md                       Behavioural store tests for a journey
+  renovating-a-flow.md                Renovating a legacy config-driven flow
+
+building-ripe-tests/
+  SKILL.md                            5 cardinal rules + the harness + scope refusals
+  reducer-tests.md                    Pure state transitions
+  listener-tests.md                   makeTestHarness, vi.resetModules, debounce, service modules, asserting a report
+  component-tests.md                  RTL + Provider + harness; dispatch assertions; fireEvent for <select>
 
 ripe-init/
-  SKILL.md                  96 lines  Scaffolding checklist
+  SKILL.md                            Scaffolding checklist
   claude-md-template.md               CLAUDE.md scaffold
   config-templates.md                 Config file templates
   store-templates.md                  Store file templates
@@ -188,20 +209,30 @@ ripe-audit/
     components.md                     Per-rule checks against building-ripe-components
     store.md                          Per-rule checks against building-ripe-store
     routing.md                        Per-rule checks against building-ripe-routing
+    flows.md                          Per-rule checks against building-ripe-flows
     tests.md                          Test-quality drift (missing tests, snapshots, hand-rolled stores)
     clean-code.md                     File size, JSX depth, dead code
     organisation.md                   Folder structure, imports, naming, tests
 
-building-ripe-tests/
-  SKILL.md                            5 cardinal rules + the harness + scope refusals
-  reducer-tests.md                    Pure state transitions
-  listener-tests.md                   makeTestHarness, vi.resetModules, debounce, service modules, asserting a report
-  component-tests.md                  RTL + Provider + harness; dispatch assertions; fireEvent for <select>
-
 ripe-overview/
   SKILL.md                            Mission, signals, simplicity rubric, output schema
-  writing-style.md                    Voice rules (tenses, banned AI-isms, length budgets, examples)
-  report-template.html                Beautiful 3-section narrative + simplicity radar; auto dark/light by hour
+  writing-style.md                    Voice rules (tenses, plain wording, examples)
+  report-template.html                8-block report: timeline, ledger, heat map, leverage picks; auto dark/light by hour
+
+ripe-next-init/
+  SKILL.md                            Next.js App Router scaffold steps
+ripe-next-components/
+  SKILL.md                            Server/client component rules, CSS Modules
+ripe-next-routing/
+  SKILL.md                            App Router route rules
+ripe-next-data/
+  SKILL.md                            Server reads, Cache Components, Server Actions
+ripe-next-client-state/
+  SKILL.md                            Preference order for client state
+ripe-next-flows/
+  SKILL.md                            Flow engine hosted as a client island
+ripe-next-tests/
+  SKILL.md                            Test levels for a Next project
 ```
 
 </details>

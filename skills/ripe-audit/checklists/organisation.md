@@ -108,7 +108,7 @@ wc -l src/components/*/index.ts | awk '$1 > 2 {print $0}'
 ```
 Then read each flagged file.
 **False positives:**
-- Multi-export barrels for components that legitimately ship sub-pieces (Wordmark + WordmarkASmall). Per the existing skill's L1 in the 2026-05-20 audit, this is acceptable when components are tightly-coupled variants.
+- Multi-export barrels for components that legitimately ship sub-pieces (Wordmark + WordmarkASmall). Acceptable when the components are tightly-coupled variants of one another.
 **Fix template:** Move component logic out of `index.ts` into `<Name>.tsx`. `index.ts` is re-export only.
 
 ---

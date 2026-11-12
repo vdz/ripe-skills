@@ -44,9 +44,9 @@ Two kinds of listener guard *differently* — pasting `isMine` there is a bug:
 - **Triggered by a non-flow action.** Route-start (`setLocation`) and retry (`rescan`) carry no `flowId`; they select the flow by its known id instead (see #1 and #5 below).
 - **Filtered to a *child* flow.** Sub-flow resume matches the child's `flowDone` with `payload.flowId !== 'cleanup'` — the *opposite* of `isMine` (see #6 below).
 
-## The Anatomy: the Eight Listener Kinds
+## The Anatomy: the Listener Kinds
 
-`troubleshoot.listener.ts` is the reference. A rich brain has up to eight listeners; a linear flow has one or two. Each is a normal entry in the feature's `Listener[]`:
+`troubleshoot.listener.ts` is the reference. A rich brain has up to nine listeners (the eight below plus a cancel listener when the flow owns a child); a linear flow has one or two. Each is a normal entry in the feature's `Listener[]`:
 
 | # | Listener | Trigger | Job |
 |---|---|---|---|
@@ -129,7 +129,7 @@ The mechanism is always `flowSetCurrent`. The **trigger** is a feature choice.
 },
 ```
 
-**Trigger A′ — a named interaction, turned into `flowNext` by a step-guarded listener.** When a tap has more to say than "next" — it cuts running work short, it must record why, or its destination depends on verdicts the brain owns — the button does not dispatch `flowNext` and never names a step. It dispatches a domain action named for what the customer did, and a listener owns the consequences. `[contract-only]` The shape below is the MCE trade-in's `assessment.listener.ts`; `isOnStep`, `selectCheck`, `checkConcluded` and `BACKGROUND_CHECKS` are that app's names, not engine API. The action carries no `flowId`, so the usual `isMine(action.payload.flowId)` guard has nothing to read; the listener guards on the flow's `currentStep` instead:
+**Trigger A′ — a named interaction, turned into `flowNext` by a step-guarded listener.** When a tap has more to say than "next" — it cuts running work short, it must record why, or its destination depends on verdicts the brain owns — the button does not dispatch `flowNext` and never names a step. It dispatches a domain action named for what the customer did, and a listener owns the consequences. `[contract-only]` The shape below comes from the MCE trade-in's assessment listener; `isOnStep`, `selectCheck`, `checkConcluded` and `BACKGROUND_CHECKS` are that app's names, not engine API. The action carries no `flowId`, so the usual `isMine(action.payload.flowId)` guard has nothing to read; the listener guards on the flow's `currentStep` instead:
 
 ```typescript
 // The button: dispatch(backgroundContinueRequested()) — no flowId, no step, no opinion.
@@ -146,11 +146,11 @@ The mechanism is always `flowSetCurrent`. The **trigger** is a feature choice.
 },
 ```
 
-The routing brain still decides — a failed check lands on the offer review, a clean run on the voucher — because the interaction listener only ever asks with `flowNext`. Before this shape, the same button dispatched `flowSetCurrent(voucher)` and skipped the review: the component had a routing opinion, and it was wrong. Name the interaction (`<step><Verb>Requested`), guard the step, settle, then `flowNext`. A plain linear "Next" with nothing to settle may still use `next()` from `useFlowStep` — that is Trigger A as written.
+The routing brain still decides — a failed check lands on the offer review, a clean run on the voucher — because the interaction listener only ever asks with `flowNext`. A button that dispatched `flowSetCurrent(voucher)` itself would skip the offer review: the component would hold a routing opinion the brain owns. Name the interaction (`<step><Verb>Requested`), guard the step, settle, then `flowNext`. A plain linear "Next" with nothing to settle may still use `next()` from `useFlowStep` — that is Trigger A as written.
 
 **Trigger B — a domain event.** `[contract-only]` In `@mcesystems/dtl`, the diagnostics brain does *not* use `flowNext`; a step advances on its own domain action `testDone`, and the brain computes `nextStep(flow)` and commits `flowSetCurrent` (or `flowDone` at the end). The trigger is "the test concluded", not "the user clicked next" — but the mechanism is identical. The brain couples to the step through its *events*, never by reading the verdict back out of state.
 
-> **`[contract-only]` engine-level default advance — legitimate, but keep it this small.** Production `@mcesystems/dtl` adds an engine-level `flows.listener.ts` (`mce-dtl/src/lib/flows/flows.listener.ts:11-22`) that maps `flowNext` → linear advance (`indexOf + 1` → `flowSetCurrent`, else `flowDone`) for *every* flow, so trivially linear flows and gates need no brain at all; VFUK generalizes the same idea into composable brain factories (`makeLinearBrain`/`makeGotoListener`, `mce .../store/flows/flows.brain.ts`). The canonical `ripe-flows` engine ships no listener, and the MCE trade-in app deleted the carried-over generic brain outright: a linear-advance listener no feature calls is dead code, and a `flows.brain.ts` beside the engine is a second decision file (`FLOWS-M-GENERATED-FLOWS`). **Where advance logic lives is the engineer's call — the engine default is enough only for very simple cases; otherwise the feature's listeners dictate movement.** Whichever a project has, the engine listener must stay this simple — it maps one intent to the sole writer and decides nothing else; resist growing it into the driver.
+> **`[contract-only]` engine-level default advance — legitimate, but keep it this small.** Production `@mcesystems/dtl` adds an engine-level `flows.listener.ts` that maps `flowNext` → linear advance (`indexOf + 1` → `flowSetCurrent`, else `flowDone`) for *every* flow, so trivially linear flows and gates need no brain at all; VFUK generalizes the same idea into composable brain factories (`makeLinearBrain`/`makeGotoListener`). The engine this skill teaches ships no listener. A linear-advance listener no feature calls is dead code, and a `flows.brain.ts` beside the engine is a second decision file (`FLOWS-M-GENERATED-FLOWS`). **Where advance logic lives is the engineer's call — the engine default is enough only for very simple cases; otherwise the feature's listeners dictate movement.** Whichever a project has, the engine listener must stay this simple — it maps one intent to the sole writer and decides nothing else; resist growing it into the driver.
 
 ## Async Intake on Entry
 
@@ -202,7 +202,7 @@ Re-dispatching `flowSetCurrent({ step: currentStep })` re-commits the same step,
 
 ## Sub-flow Resume on the Child's `flowDone`
 
-A sub-flow is a plain second flow — its own definition, brain, and step components — with **no nesting primitive** (see [flow-components.md → sub-flows](flow-components.md#sub-flows-are-plain-composition)). The parent launches it with `flowStart` and resumes on the child's `flowDone`:
+A sub-flow is a plain second flow — its own declared entry in `flows.reducer.ts`, listener, and step components — with **no nesting primitive** (see [flow-components.md → sub-flows](flow-components.md#sub-flows-are-plain-composition)). The parent launches it with `flowStart` and resumes on the child's `flowDone`:
 
 ```typescript
 // parent brain: cleanup finished → record freed space, advance past storage

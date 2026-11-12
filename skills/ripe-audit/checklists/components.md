@@ -117,7 +117,7 @@ rg -n '<\w+Step\b[^>]*\b(timeout|allowSkip|max)\w*=' src/components
 rg -n '\buseState\b' src/components
 ```
 **False positives:**
-- Atomic primitives in a shared library. (Currently the project has none — every hit is a finding.)
+- Atomic primitives in a shared library, if the project declares one; otherwise every hit is a finding.
 - Nothing else. A justifying comment at the site (`REVISIT`, `UI-only`, "hardware loop", "presentation only") does not exempt it: hardware loops run in listeners over `store/<branch>/api/` and write a `progress` record; windows are the check's `clock`; disclosures are `ui.openPanel`. The one hook a screen may keep is a `useRef` + `useEffect` in a DOM-attach atom (a `<video>` taking the open stream), and that atom holds no `useState` either.
 **Fix template:** Move the state into the appropriate store branch. Common destinations: the step's data bag (`setStepData`) for a journey draft, a `ui` branch field for chrome state (an open sheet, the theme), a check's `progress` / `clock` for what the hardware loop produces.
 
@@ -163,7 +163,7 @@ flags components that declare a type or interface (e.g. `...Props`) inline in th
 ## COMPONENT-M-USEEFFECT-FETCH — useEffect that fetches data
 
 **Rule source:** building-ripe-components/SKILL.md cardinal rule "No useEffect for hydration/API calls"
-**Severity:** M (H if widespread)
+**Severity:** H. Graded H and reported once, under ROUTING-H-COMPONENT-FETCH; this ID stays as the pointer from the components lens, and a site matched here gets no second card.
 **Heuristics:**
 ```
 rg -nU 'useEffect\([^)]+\)\s*=>\s*\{[^}]*(fetch|dispatch\(.*[Ff]etch|api\.|await)' src/components

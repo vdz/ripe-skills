@@ -19,26 +19,26 @@ Useful every time it runs, because the project moved.
 - Onboarding a teammate or another agent
 - Triggers: "explain this project", "give me an overview", "where are we", "/ripe-overview", "what's the state of things"
 
-**Not** for: rule compliance (use `ripe-audit`), domain glossary (use `improve-codebase-architecture`), running notes in conversation (use `taking-notes`).
+**Not** for: rule compliance (use `ripe-audit`), or domain terms (the project's `CONTEXT.md`).
 
 ## Runtime detection
 
-Check `package.json` first. If it depends on `next`, the project is a Ripe Next project: read `ripe-architecture-docs/principles.md` and judge it against the `ripe-next-*` skills, not the `building-ripe-*` ones. Server pages loading data, CSS Modules, and Server Actions are conformant there.
+Check `package.json` first. If it depends on `next`, the project is a Ripe Next project: read the Ripe principles ([ripe-next-init/principles.md](../ripe-next-init/principles.md)) and judge it against the `ripe-next-*` skills, not the `building-ripe-*` ones. Server pages loading data, CSS Modules, and Server Actions are conformant there.
 
 ## How to run
 
 1. Read all sources per the **Signals** table below — cheaply (sizes, counts, mtimes, `git log` summaries; never full source files).
 2. Compute the **simplicity score** across 5 dimensions (state, logic, TSX, routing, docs) per the rubric below.
-3. Write the narrative — three sections in the voice prescribed by [writing-style.md](writing-style.md).
-4. Render into [report-template.html](report-template.html) with section content + the simplicity scores. The template auto-switches dark/light based on local hour.
+3. Write the narrative — the prose blocks (2, 3 framing, 7) in the voice prescribed by [writing-style.md](writing-style.md).
+4. Render into [report-template.html](report-template.html) with the block content + the composite score. The template auto-switches dark/light based on local hour.
 5. Write to `<project>/docs/overview/<YYYY-MM-DD-HHmm>-ripe-overview.html`. Create the folder if needed.
 6. Report the file path back to the user.
 
-Total runtime budget: ~15 seconds. If reading takes longer, narrow the scope (commit window, doc scan depth).
+Keep the reading cheap; narrow the commit window or doc-scan depth if the project is large.
 
 ## Output schema (visual-first)
 
-The HTML has 7 blocks. Prose is concentrated in Block 2 and Block 6's leverage pick; everything else is visual artifacts that the reader scans in seconds.
+The HTML has 8 blocks. Prose is concentrated in Block 2 and Block 7's leverage pick; everything else is visual artifacts that the reader scans in seconds.
 
 ### Block 1 — Header
 Project name · branch + short SHA · timestamp · composite simplicity score (small badge, top-right).
@@ -104,18 +104,18 @@ Heuristics are cheap — `wc -l` per area, grep counts, file existence. Full dim
 
 | Source | What | Section it feeds |
 |---|---|---|
-| `src/store/*/` | branch list, file counts, line totals, mtimes | Block 2 (state shape) + Block 3 (simplicity) |
-| `src/components/*/` | component count, size distribution | Block 2 + Block 3 |
-| `src/router/` | routes count, hydration listener count | Block 3 |
-| `git log --since=3.weeks --oneline` | commit subjects, clusters, structural-commit SHAs | Block 4 (trajectory) |
-| `docs/audits/*.html` | title, severity counts (regex), mtime | Block 4 (trend) |
-| `docs/handoffs/*.md` | title, status from frontmatter or first paragraph | Block 5 (open work) |
-| `docs/plan/*.html` | title, status, mtime | Block 5 |
-| `docs/designs/*.html` | title, mtime, "in code / not in code" signal | Block 5 |
-| `CLAUDE.md` | "Open items", "Ripe deviations" sections | Block 5 + Block 3 (docs simplicity) |
-| `docs/adr/` | ADR titles + dates | Block 4 + Block 3 |
-| `CONTEXT.md` | glossary terms (for terminology citation) | Cross-section + Block 3 |
-| `package.json` | React major, RTK major | Block 6 footer |
+| `src/store/*/` | branch list, file counts, line totals, mtimes | Block 2 (state shape) + composite score |
+| `src/components/*/` | component count, size distribution | Block 2 + composite score |
+| `src/router/` | routes count, hydration listener count | composite score |
+| `git log --since=3.weeks --oneline` | commit subjects, clusters, structural-commit SHAs | Block 3 (commit lane) + Block 6 (heat map) |
+| `docs/audits/*.html` | title, severity counts (regex), mtime | Block 3 (audit lane) |
+| `docs/handoffs/*.md` | title, status from frontmatter or first paragraph | Block 3 (handoff lane) + Block 4 (stalled threads) |
+| `docs/plan/*.html` | title, status, mtime | Blocks 3, 4, 5 |
+| `docs/designs/*.html` | title, mtime, "in code / not in code" signal | Blocks 3, 4, 5 |
+| `CLAUDE.md` | "Open items", "Ripe deviations" sections | Block 7 + composite score (documentation) |
+| `docs/adr/` | ADR titles + dates | Block 7 + composite score (documentation) |
+| `CONTEXT.md` | glossary terms (for terminology citation) | Block 7 + composite score (documentation) |
+| `package.json` | React major, RTK major | Block 8 (footer) |
 
 ## Output path & filename
 
@@ -128,10 +128,10 @@ Dated archive. Past reports stay around for diffing. No symlink to "latest" — 
 ## What this skill won't do
 
 - **Not an audit.** Doesn't list rule violations or grade per-rule. Severity-count *trends* from existing audit reports are fair game; running fresh checks isn't.
-- **Not a diagram.** No tree, no graph, no atlas. The simplicity radar is the only visualisation; everything else is prose.
+- **Not a diagram.** The timeline and heat map are the only graphics; they show dates and commit counts. No architecture trees or dependency graphs.
 - **Not metrics-only.** Numbers anchor the prose; they don't replace it.
 - **No code changes.** Read-only.
-- **No git operations beyond `git log`.** No `git status` dependency; works on dirty working trees.
+- **Read-only git.** `git log`, `git branch` and `git rev-parse` only; no `git status`, so a dirty working tree is fine.
 - **Doesn't invoke other skills.** Reads `ripe-audit` output if present; never runs `ripe-audit` itself.
 
 ## Voice (short — full rules in writing-style.md)
@@ -140,12 +140,12 @@ Dated archive. Past reports stay around for diffing. No symlink to "latest" — 
 2. Specific numbers, never vague quantifiers.
 3. File paths and SHAs inline.
 4. Observation before summary.
-5. No AI-isms (banned word list).
-6. Length budgets per section (50/50/60/40/30 words).
+5. Plain wording, no marketing filler.
+6. The template's slots set the length; no padding.
 7. No hedging on the leverage pick.
 8. No headers within sections.
 
-See [writing-style.md](writing-style.md) for examples and the banned-word list.
+See [writing-style.md](writing-style.md) for examples.
 
 ## References
 

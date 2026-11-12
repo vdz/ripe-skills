@@ -1,21 +1,21 @@
 # Writing Style — Ripe Overview
 
-The Overview's value is in the voice. Without these rules, it becomes another generated doc. Read this file before every run.
+The Overview's value is in the voice. Without these rules, it becomes another generated doc.
 
 ---
 
-## 1 · Tense per section
+## 1 · Tense per block
 
-| Section | Tense |
+| Block | Tense |
 |---|---|
-| Where you are | Present |
-| Where you've been | Past |
-| Where you might go | Conditional / "you" address |
+| Block 2, Where you are | Present |
+| Block 3, timeline framing | Past |
+| Block 7, Where you might go | Conditional / "you" address |
 
 Mixing tenses within a section blurs them.
 
 ✗ "The project is settled, and three weeks ago it was a flat pair."
-✓ "The project is settled." → in *Where you are*. "Three weeks ago, this was a flat pair." → in *Where you've been*.
+✓ "The project is settled." → in Block 2. "Three weeks ago, this was a flat pair." → in the Block 3 framing.
 
 ## 2 · Specific numbers, not vague quantifiers
 
@@ -45,49 +45,26 @@ Open sections with an observed fact, not a thesis. Construct meaning from facts;
 
 ## 5 · No AI-isms
 
-**Banned words and phrases.** If the draft contains any of these, rewrite.
+Write plainly. Name the thing and its number; skip marketing adjectives (robust, seamless, comprehensive), filler openers (moreover, it's worth noting) and openers that start with the project name. A paragraph that sounds like a press release is the signal to rewrite.
 
-- delve, dive into, deep dive, leverage, robust, comprehensive, seamless, powerful
-- in today's fast-paced world, in the rapidly evolving landscape, at the end of the day
-- moreover, furthermore, additionally (as paragraph openers)
-- it's important to note that, it's worth mentioning that
-- let's, let's dive in, let's take a look
-- crucial, vital, paramount, essential (overused)
-- best-in-class, cutting-edge, state-of-the-art
-- holistic, synergy, ecosystem (when not literally relevant)
+## 6 · Length
 
-**Also banned: starting paragraphs with the project name.** "Mce-demo-portal is a..." reads as marketing. Start with an observation about the project.
-
-## 6 · Length budgets
-
-| Section | Budget (words) |
-|---|---|
-| Block 2 P1 (branch shape) | ~50 |
-| Block 2 P2 (phase) | ~50 |
-| Block 4 P1 (trajectory) | ~60 |
-| Block 4 P2 (audit trend) | ~40 |
-| Block 5 intro | ~20 |
-| Block 5 list items | ~25 each |
-| Block 5 closing | ~30 |
-
-Total prose: ~280–350 words across the three sections. One screen at 14-inch laptop scale.
-
-The whole point: a magazine column you read in 60 seconds. Going long defeats the format.
+Block 2 is one paragraph, the Block 3 framing is two sentences, and Block 7 is one intro sentence, 3–5 list items of one sentence each, and a pick of one or two sentences. The prose reads in about a minute.
 
 ## 7 · No hedging on the leverage pick
 
-The closing of Block 5 is committed: "If you're scoping the next session, X is the highest-leverage pick. [One reason.]"
+The closing pick of Block 7 is committed: "If you're scoping the next session, X is the highest-leverage pick. [One reason.]"
 
 Don't write "you might consider", "it could be worth", "depending on your priorities". The reader can override; the writer says what they think.
 
 ✗ Depending on your priorities, you might consider the editable-field redesign.
 ✓ If you're scoping the next session, the editable-field redesign is the highest-leverage pick. Most files touched, fewest unknowns.
 
-## 8 · No headers within sections
+## 8 · No headers within prose
 
-The three section headers (*Where you are*, *Where you've been*, *Where you might go*) are the only headers in the document. Inside a section, paragraphs flow.
+Prose paragraphs carry no sub-headers; the template's section headings are the only headings in prose. Inside a block, paragraphs flow.
 
-Lists are allowed only in *Where you might go* (the 3–5 open threads). Never in the other two.
+Prose lists are allowed only in Block 7 (the 3–5 open threads). The template's own lists and tables (stalled threads, shipped vs drafted) hold data, not prose.
 
 ---
 
@@ -95,7 +72,7 @@ Lists are allowed only in *Where you might go* (the 3–5 open threads). Never i
 
 ✗ **Wrong** — every voice rule violated:
 
-> This project is leveraging a comprehensive set of robust Redux Toolkit patterns to manage its rapidly evolving feature set. Several branches handle various concerns across the codebase. Moreover, the team has been quite active recently, with many improvements landing. It's worth noting that the project follows best-in-class practices, making it a powerful example of modern frontend architecture.
+> This project has been quite active recently, with many improvements landing across several branches.
 
 ✓ **Right** — every voice rule applied:
 
@@ -105,32 +82,15 @@ The right version has half the words and twice the signal. That's the bar.
 
 ---
 
-## Voice for the simplicity-score interpretation lines
-
-The radar chart has a one-line interpretation per dimension. Same voice rules apply: specific, observation-first, no AI-isms.
-
-| Score range | Tone |
-|---|---|
-| 85–100 | "Healthy. State management is tight." |
-| 70–84 | "Fine. Branches are well-sized." |
-| 50–69 | "Watch. Two branches exceed 800 lines." |
-| 30–49 | "Strained. Listener files average 480 lines." |
-| 0–29 | "Creaking. Three components over 250 lines; no `.styled.tsx` separation." |
-
-Don't pad. One sentence per dimension; the radar chart shows the value.
-
----
-
 ## Final check before writing the file
 
 Run this checklist mentally before the agent commits the report:
 
 1. Tense matches the section it's in.
-2. No banned words present.
+2. No filler or marketing adjectives present.
 3. Every claim has a number or a path.
-4. No header within a section.
+4. No header within prose.
 5. The closing pick is committed, not hedged.
-6. Length within ±20% of budget per section.
-7. The whole report fits on one screen.
+6. The prose fits the template's slots with no overflow.
 
-If any fail, revise. The voice IS the differentiator.
+If any fail, revise.

@@ -8,7 +8,7 @@
 
 ## FLOWS-H-ENGINE-EDITED — Engine (`store/flows/`) edited per-feature
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #1 (ADR-0001, ADR-0003). The engine owns navigation state + intake and stays deliberately thin; feature work lands in the feature's branch, brain listener, and pure modules — never in the engine.
+**Rule source:** building-ripe-flows/SKILL.md cardinal rule #1. The engine owns navigation state + intake and stays deliberately thin; feature work lands in the feature's branch, brain listener, and pure modules — never in the engine.
 **Severity:** H
 **Heuristics:**
 ```
@@ -20,7 +20,7 @@ git log --oneline -- src/store/flows/
 - Flag any engine file importing from a feature branch or `lib/utils/` — the engine must not know features exist. The engine's `flows.reducer.ts` **declaring the app's flows literally in its initial state is the one place the engine names a journey** — that is the registration point, not a feature edit.
 - Flag git history showing the engine re-edited alongside feature commits (after its initial landing / deliberate engine upgrades). Adding a flow's entry to `initialState` is a registration, not an engine edit.
 **False positives:**
-- A single engine-level default-advance listener (`[contract-only]` pattern) — allowed to exist; its *size* is graded by FLOWS-M-FAT-ENGINE-LISTENER, not here. The trade-in app deleted it: a generic linear brain no feature calls is dead code (see ORG-M-DEAD-MODULE).
+- A single engine-level default-advance listener (`[contract-only]` pattern) — allowed to exist; its *size* is graded by FLOWS-M-FAT-ENGINE-LISTENER, not here. A generic linear brain that no feature calls is dead code (see ORG-M-DEAD-MODULE).
 - Registering a new flow is an `initialState.byId` entry in `flows.reducer.ts` (with `uniqueSteps`) plus its brain in `listener.ts`.
 **Fix template:** Move the feature code out: listener → `src/store/<feature>/<feature>.listener.ts`, decisions → `src/lib/utils/<feature>/`. The engine diff should revert to zero.
 
@@ -46,7 +46,7 @@ rg -n 'currentStep\s*=[^=]' src/store/flows/flows.reducer.ts
 
 ## FLOWS-H-ENTRY-NOT-IDEMPOTENT — Entry effect unsafe to re-run
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #5 (ADR-0007, ADR-0008). Re-entry is replay: `flowStart` and `flowSetCurrent` re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`, and that re-firing IS the retry mechanism. Entry effects must therefore be safe to run again.
+**Rule source:** building-ripe-flows/SKILL.md cardinal rule #5. Re-entry is replay: `flowStart` and `flowSetCurrent` re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`, and that re-firing IS the retry mechanism. Entry effects must therefore be safe to run again.
 **Severity:** H
 **Heuristics:**
 ```
@@ -104,7 +104,7 @@ For each component hit, READ the handler and the step it lives on. Flag when, ar
 
 ## FLOWS-H-DONE-BY-CURRENTSTEP — Consumer detects a finished flow via `currentStep`
 
-**Rule source:** building-ripe-flows/SKILL.md → the `flowDone` gotcha (ADR-0008). `flowDone` flips `status='completed'` but leaves `currentStep` set — a finished flow still has a live `currentStep`. Consumers MUST read `status` to know a flow is done.
+**Rule source:** building-ripe-flows/SKILL.md → the `flowDone` gotcha. `flowDone` flips `status='completed'` but leaves `currentStep` set — a finished flow still has a live `currentStep`. Consumers MUST read `status` to know a flow is done.
 **Severity:** H
 **Heuristics:**
 ```
@@ -138,7 +138,7 @@ If the engine carries a listener, READ it. The legal shape is: intent in → pos
 
 ## FLOWS-H-RAW-COUPLING — Feature coupled to a flow outside actions and selectors
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #4 + flow-state-model.md → the coupling rule (ADR-0005): a feature couples to a flow only through the actions it dispatches and the selectors it exposes — no code reaches into another branch's raw shape. Where the extension's *state* lives is a separate, engineer's-judgment call with three sanctioned shapes: (A) owned branch + one-way projection out via `setStepData`, never read back by its producer; (B) no branch — verdicts in the engine's data bag via `setStepData`/`selectStepData`; (C) owned branch that also *reads* the flow's intake through the engine's public selectors.
+**Rule source:** building-ripe-flows/SKILL.md cardinal rule #4 + flow-state-model.md → the coupling rule: a feature couples to a flow only through the actions it dispatches and the selectors it exposes — no code reaches into another branch's raw shape. Where the extension's *state* lives is a separate, engineer's-judgment call with three sanctioned shapes: (A) owned branch + one-way projection out via `setStepData`, never read back by its producer; (B) no branch — verdicts in the engine's data bag via `setStepData`/`selectStepData`; (C) owned branch that also *reads* the flow's intake through the engine's public selectors.
 **Severity:** H
 **Heuristics:**
 ```

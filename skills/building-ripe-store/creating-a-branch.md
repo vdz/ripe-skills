@@ -20,7 +20,7 @@ For deeper coverage of any step:
 
 ## Step 0: State Composition is a Human Decision
 
-**Before writing any code for a new feature, decide the state composition with the project owner.** Not a step the agent skips because "the rest is templates" — the rest IS templates. This is the load-bearing step.
+**Before writing any code for a new feature, decide the state composition with the project owner.** Every later step is mechanical once it is settled.
 
 What "decide the state composition" means:
 - Which branch owns the new data? (Existing branch? New branch? `app` if cross-cutting?)
@@ -58,6 +58,7 @@ store/
 └── products/
 	├── api/
 	│   ├── fetchProducts.ts
+	│   ├── monitoring.ts
 	│   └── updateProduct.ts
 	├── __tests__/
 	│   └── products.reducer.test.ts
@@ -127,7 +128,7 @@ export const fetchProductsFailure = createAction<FetchProductsFailurePayload>('p
 
 ## Step 4: `<feature>.reducer.ts`
 
-Reducers are dumb assignment. No `if`, no API, no derived computation. The reducer file always declares the branch's `defaultState`.
+Reducers are storage: they assign payload fields and do mechanical care-taking only (dedupe a push, cascade-delete satellites, re-derive `filteredItems` on mutation). Decisions and API calls belong to listeners (SKILL.md Cardinal Rule 2). The reducer file always declares the branch's `defaultState`.
 
 ```typescript
 // store/products/products.reducer.ts
@@ -227,6 +228,7 @@ import {
 	fetchProductsFailure,
 } from './products.actions';
 import { fetchProducts as fetchProductsApi } from './api/fetchProducts';
+import { reportError } from './api/monitoring';
 
 export const listener: Listener[] = [
 	{
@@ -235,14 +237,15 @@ export const listener: Listener[] = [
 			const shopId = getState().shop.id;
 
 			if (!shopId) {
-				dispatch(fetchProductsFailure({ error: 'No shop selected' }));
+				dispatch(fetchProductsFailure({ error: 'No shop selected' })); // expected: noShop
 				return;
 			}
 
 			try {
 				const payload = await fetchProductsApi();
 				dispatch(fetchProductsSuccess(payload));
-			} catch {
+			} catch (err) {
+				reportError('products/fetchProducts', err);
 				dispatch(fetchProductsFailure({ error: 'Failed to fetch products' }));
 			}
 		},
@@ -250,7 +253,7 @@ export const listener: Listener[] = [
 ];
 ```
 
-For data the page needs at render time, prefer **preemptive hydration via `setLocation`** (the listener fires when the user navigates to the page) over having the component dispatch on mount. See [listeners.md](listeners.md#preemptive-hydration-via-setlocation).
+For data the page needs at render time, prefer **preemptive hydration via `setLocation`** (the listener fires when the user navigates to the page) over having the component dispatch on mount. See [listeners.md](listeners.md#pattern-5-preemptive-hydration-via-setlocation).
 
 ---
 
@@ -294,12 +297,12 @@ Full templates for these root files: see [store-templates.md](../ripe-init/store
 
 Before considering the branch done:
 
-- [ ] Reducer has no `if`, no API calls, no derived computation
+- [ ] Reducer `if`s guard data invariants only; no API calls, no business decisions
 - [ ] Every data-bearing action has an `interface` payload in `types.ts`
 - [ ] State has complete defaults — no `undefined`
 - [ ] Collections use the dual structure (`items` + `byId`)
 - [ ] Status uses `LOADING_STATES.*`, not bare strings
-- [ ] Listener handles all error cases (`try`/`catch` + failure dispatch)
+- [ ] Every failure path reports, then dispatches the failure action, or is marked `// expected: <reason>` (SKILL.md → Reporting failures)
 - [ ] Tests exist in `__tests__/`
 - [ ] Reducer registered in the `reducer` map in `store.ts`
 - [ ] Listener registered in the `listeners` array in `listener.ts`

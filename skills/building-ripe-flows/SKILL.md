@@ -9,7 +9,7 @@ A flow is a named journey through an ordered set of narrative steps — a wizard
 
 ## Cardinal Rules
 
-These are non-negotiable. Every other section assumes them. Each cites the governing ADR in the canonical `ripe-flows` repo (`docs/adr/`).
+These hold for every flow, and every other section assumes them. Each cites its governing ADR by number.
 
 **1. The engine stays deliberately thin; the feature's brain drives.** (ADR-0001, ADR-0003)
 The engine (`store/flows/`) owns navigation state + intake. Moving the journey forward is the feature's job: branches, skips, guards ("may I leave?"), and completion ("am I done?") are decided by the feature's listeners — **the brain** — with each decision delegated to a pure function in `lib/utils/<feature>/`, logic dispersed intuitively across the feature's utils. The engine *may* carry one convenience — a default linear-advance listener for trivially linear flows (`[contract-only]`, canonical ships none) — but **engine listeners must stay simple: resist the constant pressure for them to become the drivers.** Where advance logic lives is ultimately the engineer's call; the default lean is the brain. Read one brain to know how a journey moves; read one step component to know what it shows. See [the-brain-listener.md](the-brain-listener.md).
@@ -93,16 +93,16 @@ There is no `<feature>.definition.ts` and no `<feature>.brain.ts`. The step list
 
 > **Portability (ADR-0006).** Store-side wiring imports a feature's reducer/listener by its **narrowest** module path, never a barrel — a barrel re-exports components that import `@/store`, closing an ESM cycle. Barrels are host-side only. The build (`tsc` + `vite build`) is the cycle gate.
 
-## Two Altitudes — Demonstrated In-Repo vs Contract-Only
+## Two Altitudes — Worked Example vs Contract-Only
 
-The model has two altitudes, and a reader who greps the wrong repo will be confused. `[contract-only]` is a **provenance tag, not a "secondary" signal** — contract-only patterns are first-class parts of the model; the tag only says which repo holds the proving code. **Mark which is which whenever you teach a pattern.**
+The model has two altitudes. `[contract-only]` is a **tag, not a "secondary" signal**: contract-only patterns are first-class parts of the model, described by their contract with no worked example in this skill. **Mark which is which whenever you teach a pattern.**
 
-| Pattern | Where it is proven | Skill treats it as |
-|---|---|---|
-| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry | **`ripe-flows`** (`troubleshoot` + `cleanup`) | demonstrated in-repo — code examples are transcribed from real files |
-| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard over `runGate`), owner-altitude preflight, `useTestLifecycle` start-latch, the engine-level default-advance listener, per-step URLs, the renovation discipline | **`@mcesystems/dtl`** and the **VFUK trade-in** renovation (`mce`, branch `feature/PROD-59385-vfuk-tradein-ripe-renovation`) | **`[contract-only]`** — first-class, but the proving code is not in `ripe-flows`; sections cite exact production files. |
+| Pattern | Skill treats it as |
+|---|---|
+| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry | worked example — the engine, listener and component examples are shown in full, and the flow declaration is shown in the literal-state shape this skill teaches |
+| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard over `runGate`), owner-altitude preflight, `useTestLifecycle` start-latch, the engine-level default-advance listener, per-step URLs, the renovation discipline | **`[contract-only]`** — first-class; the sections describe the contract and build it from that description, with no full worked example. |
 
-> **Declared, not generated.** Older code (`ripe-flows`, `@mcesystems/dtl`, the VFUK renovation) seeds flows through a `createFlowsReducer(definitions)` factory fed by `<feature>.definition.ts` files. The MCE trade-in app (`mce`, `src/clients/mce/tradein`, ticket 03 of PROD-60389) replaced that with a literal `initialState` in `flows.reducer.ts` — same reducer cases, no factory, no definition objects — because a generating function obfuscates declarative logic: the step order should read off the page. **That is the shape this skill teaches.** A `createFlowsReducer` or `.definition.ts` in a new app is an audit finding (`FLOWS-M-GENERATED-FLOWS`). Where a reference below still names the older shape, it is tagged `[contract-only]` and the code is transcribed from the older repo.
+> **Declared, not generated.** Declare each flow literally in `flows.reducer.ts` `initialState`: the step order should read off the page, and a generating function obfuscates declarative logic. A `createFlowsReducer` or `.definition.ts` in a new app is an audit finding (`FLOWS-M-GENERATED-FLOWS`). A factory-shaped declaration seen elsewhere is tagged `[contract-only]`.
 
 > **The blueprint visual model is a design aid, not a generated view.** There is no transition table, so a visualizer can drift from the code — the brain is always the source of truth for how a journey moves.
 
@@ -127,9 +127,9 @@ A flow is not a new architecture — it is store + components + routing arranged
 
 - **`building-ripe-store`** — the brain is a `Listener[]`; the engine is a reducer branch; an R2 feature branch is an ordinary branch. Everything in that skill (the `Listener` interface, `getState()`, error handling, cross-branch placement, `createSelector`) applies unchanged. This skill adds only what's flow-specific.
 - **`building-ripe-components`** — step components follow the standard anatomy (SETUP → EARLY EXIT → RETURN → HELPERS), semantic styled components, no `useState`, no data-fetching. `if (!isActive) return null` is just the early-exit guard.
-- **`building-ripe-routing`** — a flow starts from a route: the `setLocation` bridge lets the brain start the seeded flow if idle. **By default, every screen / step / logical location gets its own URL**: one pure format constructs the URL from flow state (the URL is a one-way *projection* of flow state, never a second source of truth), and given that, browser back/forward resolve to flow intents (`popstate` → `flowBack`). See [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection-contract-only). The *generic reusable* adapter (ADR-0002) remains unbuilt — a bespoke per-app sync hook is the proven shape.
+- **`building-ripe-routing`** — a flow starts from a route: the `setLocation` bridge lets the brain start the seeded flow if idle. **By default, every screen / step / logical location gets its own URL**: one pure format constructs the URL from flow state (the URL is a one-way *projection* of flow state, never a second source of truth), and given that, browser back/forward resolve to flow intents (`popstate` → `flowBack`). See [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection-contract-only). There is no generic reusable adapter (ADR-0002); a bespoke per-app sync hook is the proven shape.
 - **`building-ripe-tests`** — owns the harness, reducer/listener/component test shapes. [flow-tests.md](flow-tests.md) covers only the flow-specific patterns and leans on that skill for the rest.
-- **`ripe-init`** — scaffolds the store root (`store.ts`, `listener.ts`, `types.ts`). The flow engine is added on top; it is not part of the base scaffold today.
+- **`ripe-init`** — scaffolds the store root (`store.ts`, `listener.ts`, `types.ts`). The flow engine is added on top of that scaffold; `ripe-init` does not generate it.
 - **`ripe-audit`** — audits a flow with the same store/component checklists plus `checklists/flows.md`: the engine untouched, flows declared literally (no definition/brain files), decisions in the listener, step props `{ flowId, step }`.
 
 ## Workflow Checklist

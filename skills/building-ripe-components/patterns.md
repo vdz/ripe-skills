@@ -20,16 +20,19 @@
 ### Loading state
 ```typescript
 export function UserProfile({ userId }: UserProfileProps) {
+	// ═══ SETUP ═══
 	const status = useAppSelector((state) => state.user.status);
 	const user = useAppSelector((state) => state.user.byId[userId]);
 
+	// ═══ EARLY EXIT ═══
 	if (status === 'loading') return <ProfileSkeleton />;
 	if (!user) return null;
 
+	// ═══ RETURN ═══
 	return (
-		<ProfileWrapper>
-			<UserName>{user.name}</UserName>
-			<UserEmail>{user.email}</UserEmail>
+		<ProfileWrapper data-testid="user-profile">
+			<UserName data-testid="user-profile-name">{user.name}</UserName>
+			<UserEmail data-testid="user-profile-email">{user.email}</UserEmail>
 		</ProfileWrapper>
 	);
 }
@@ -38,16 +41,19 @@ export function UserProfile({ userId }: UserProfileProps) {
 ### Multiple guards
 ```typescript
 export function OrderDetail({ orderId }: OrderDetailProps) {
+	// ═══ SETUP ═══
 	const order = useAppSelector((state) => state.orders.byId[orderId]);
 	const isAdmin = useAppSelector((state) => state.user.profile?.role === 'admin');
 
+	// ═══ EARLY EXIT ═══
 	if (!order) return null;
 	if (!isAdmin) return <AccessDenied />;
 
+	// ═══ RETURN ═══
 	return (
-		<OrderDetailWrapper>
-			<OrderId>#{order.id}</OrderId>
-			<OrderStatus status={order.status}>{order.status}</OrderStatus>
+		<OrderDetailWrapper data-testid="order-detail">
+			<OrderId data-testid="order-detail-id">#{order.id}</OrderId>
+			<OrderStatus data-status={order.status} data-testid="order-detail-status">{order.status}</OrderStatus>
 		</OrderDetailWrapper>
 	);
 }
@@ -56,16 +62,25 @@ export function OrderDetail({ orderId }: OrderDetailProps) {
 ## Conditional Rendering
 
 ```typescript
-return (
-	<CartWrapper>
-		<CartTitle>{t('cart')}</CartTitle>
-		{items.length === 0 && <EmptyCartMessage>{t('empty-cart')}</EmptyCartMessage>}
-		{items.map((id) => (
-			<CartItem key={id} itemId={id} />
-		))}
-		{items.length > 0 && <CheckoutButton onClick={handleCheckout}>{t('checkout')}</CheckoutButton>}
-	</CartWrapper>
-);
+import { text } from '@/assets/locales';
+
+export function Cart() {
+	// ═══ SETUP ═══
+	const dispatch = useAppDispatch();
+	const items = useAppSelector((state) => state.cart.items);
+
+	// ═══ RETURN ═══
+	return (
+		<CartWrapper data-testid="cart">
+			<CartTitle data-testid="cart-title">{text.cart.title}</CartTitle>
+			{items.length === 0 && <EmptyCartMessage data-testid="cart-empty">{text.cart.empty}</EmptyCartMessage>}
+			{items.map((id) => (
+				<CartItem key={id} itemId={id} />
+			))}
+			{items.length > 0 && <CheckoutButton data-testid="cart-checkout" onClick={() => dispatch(checkout())}>{text.cart.checkout}</CheckoutButton>}
+		</CartWrapper>
+	);
+}
 ```
 
 Note: `CartItem` is a separate component — keep the return readable by extracting complex children.
@@ -76,13 +91,19 @@ Each item in a list gets its own component:
 
 ```typescript
 // ✅ Delegate to child component
-return (
-	<ProductListWrapper>
-		{productIds.map((id) => (
-			<ProductCard key={id} productId={id} />
-		))}
-	</ProductListWrapper>
-);
+export function ProductList() {
+	// ═══ SETUP ═══
+	const productIds = useAppSelector((state) => state.products.items);
+
+	// ═══ RETURN ═══
+	return (
+		<ProductListWrapper data-testid="product-list">
+			{productIds.map((id) => (
+				<ProductCard key={id} productId={id} />
+			))}
+		</ProductListWrapper>
+	);
+}
 
 // ❌ Inline list item
 return (
@@ -103,23 +124,26 @@ Simple dispatches inline or as concise helpers:
 
 ```typescript
 export function ProductCard({ productId }: ProductCardProps) {
+	// ═══ SETUP ═══
 	const dispatch = useAppDispatch();
 
+	// ═══ RETURN ═══
 	return (
-		<ProductCardWrapper>
-			<ProductName>{/* ... */}</ProductName>
-			<AddToCartButton onClick={() => dispatch(addToCart(productId))}>
-				{t('add-to-cart')}
+		<ProductCardWrapper data-testid="product-card">
+			<ProductName data-testid="product-card-name">{/* ... */}</ProductName>
+			<AddToCartButton data-testid="product-card-add-to-cart" onClick={() => dispatch(addToCart(productId))}>
+				{text.product.addToCart}
 			</AddToCartButton>
-			<RemoveButton onClick={handleRemove}>
-				{t('remove')}
+			<RemoveButton data-testid="product-card-remove" onClick={handleRemove}>
+				{text.product.remove}
 			</RemoveButton>
 		</ProductCardWrapper>
 	);
 
+	// ═══ HELPERS ═══
 	function handleRemove() {
 		dispatch(removeFromWishlist(productId));
-		dispatch(showToast({ message: t('removed') }));
+		dispatch(showToast({ message: text.product.removed }));
 	}
 }
 ```

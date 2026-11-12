@@ -21,6 +21,6 @@ Test behavior at the lowest level that can observe it.
 - Each bug fix starts with a failing test.
 - Every test runs inside `npm run check`, locally and in CI.
 
-## Example (hasulam-dashboard)
+## Example
 
-`e2e/` signs in as a seeded user, marks a task done, and checks the row. `supabase/tests/rls.test.ts` asserts that each role sees only its own tasks.
+In a dashboard app, `e2e/` signs in as a seeded user, marks a task done, and checks the row. `supabase/tests/rls.test.ts` asserts that each role sees only its own tasks.

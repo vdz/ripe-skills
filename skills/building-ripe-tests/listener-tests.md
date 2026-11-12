@@ -27,10 +27,11 @@ Every listener test follows the same shape:
 
 ```typescript
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { makeTestHarness, actionTypes, type TestHarness } from '@/store/__tests__/makeTestHarness';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { makeTestHarness, actionTypes, loc, type TestHarness } from '@/store/__tests__/makeTestHarness';
 import type { Listener } from '@/store/types';
 import { setLocation } from '@/store/router/router.actions';
+import { installFakeMce, uninstallFakeMce } from '@/store/__tests__/fakeMce.test-utils';
 
 async function loadAuthListener(): Promise<Listener[]> {
 	const mod = await import('../auth.listener');
@@ -41,13 +42,14 @@ describe('auth.listener', () => {
 	beforeEach(() => {
 		vi.resetModules();
 	});
+	afterEach(uninstallFakeMce);
 
 	it('dispatches setUserInfo on first setLocation', async () => {
-		stubMce(() => Promise.resolve(stubUser));
+		installFakeMce({ start: () => Promise.resolve() });
 		const listener = await loadAuthListener();   // dynamic import after resetModules
 		const harness: TestHarness = makeTestHarness(listener);
 
-		harness.store.dispatch(setLocation({ pathname: '/' }));
+		harness.store.dispatch(setLocation({ location: loc('/') }));
 
 		await vi.waitFor(() => {
 			expect(actionTypes(harness)).toContain('auth/setUserInfo');
@@ -188,15 +190,15 @@ it('navigates to /summary after submitOrderSuccess', async () => {
 When the contract is "this action should NOT fire" (e.g., guard prevented it), wait for any settling, then assert:
 
 ```typescript
-harness.store.dispatch(setLocation({ pathname: '/somewhere' }));
+harness.store.dispatch(setLocation({ location: loc('/somewhere') }));
 
-// Give async listeners a tick to settle
-await vi.waitFor(() => true, { timeout: 50 });
+// Wait for the last follow-up action the listener dispatches, then assert the absence
+await vi.waitFor(() => expect(actionTypes(harness)).toContain('current/hydrated'));
 
 expect(actionTypes(harness)).not.toContain('current/startNewDemo');
 ```
 
-The `vi.waitFor(() => true)` is a tiny pause — long enough for one microtask cycle, short enough not to slow the test.
+Wait for something that proves the listener ran to the end, such as the last follow-up action in `harness.dispatched` or `await vi.advanceTimersByTimeAsync(0)` under fake timers, then assert the absence. A `vi.waitFor(() => true)` pause resolves on its first call and waits for nothing.
 
 For debounced "didn't fire" assertions, advance timers past the debounce window then check:
 
@@ -269,19 +271,21 @@ For listeners that should fire only on the first match (auth bootstrap, hydratio
 
 ```typescript
 it('only fires on the first setLocation, not subsequent ones', async () => {
-	stubMce(() => Promise.resolve(stubUser));
+	vi.useFakeTimers();
+	installFakeMce({ start: () => Promise.resolve() });
 	const listener = await loadAuthListener();
 	const harness = makeTestHarness(listener);
 
-	harness.store.dispatch(setLocation({ pathname: '/' }));
+	harness.store.dispatch(setLocation({ location: loc('/') }));
 	await vi.waitFor(() => expect(actionTypes(harness)).toContain('auth/setUserInfo'));
 
-	harness.store.dispatch(setLocation({ pathname: '/demos' }));
-	harness.store.dispatch(setLocation({ pathname: '/settings' }));
-	await vi.waitFor(() => true, { timeout: 50 });
+	harness.store.dispatch(setLocation({ location: loc('/demos') }));
+	harness.store.dispatch(setLocation({ location: loc('/settings') }));
+	await vi.advanceTimersByTimeAsync(0);
 
 	const userInfoActions = actionTypes(harness).filter((t) => t === 'auth/setUserInfo');
 	expect(userInfoActions).toHaveLength(1);
+	vi.useRealTimers();
 });
 ```
 
@@ -322,7 +326,7 @@ import { extractToken } from '../auth.listener';
 expect(extractToken('Bearer abc')).toBe('abc');
 
 // ✅ Right — dispatch the action that exercises the helper, observe state
-harness.store.dispatch(setLocation({ pathname: '/' }));
+harness.store.dispatch(setLocation({ location: loc('/') }));
 await vi.waitFor(() => expect(harness.store.getState().auth.token).toBe('abc'));
 ```
 
@@ -343,22 +347,3 @@ const harness = makeTestHarness(authListener);
 ```
 
 The audit's `TEST-M-HAND-ROLLED-STORE` flags this.
-
-## Worked Examples in the Wild
-
-Real files in `mce-blueprint`:
-- `src/store/plan/__tests__/plan.listener.test.ts` — canonical intent-chain test: a `*Requested`
-  action goes in, and the assertion is made on the resulting **state** (`harness.store.getState()`
-  under `vi.waitFor`) rather than on the dispatched action list. Also shows nested `describe` blocks
-  per intent, and the "no-op when the target doesn't exist" case that proves the guard lives in the
-  reducer, not the listener.
-
-Real files in the MCE trade-in app (`mce`, `src/clients/mce/tradein`):
-- `src/store/__tests__/makeTestHarness.ts` — the harness itself, over the app's reducer map, with `preloadedState`.
-  Read this first; every listener test is a variation on it.
-- `src/store/diagnostics/__tests__/diagnostics.listener.test.ts` — `vi.hoisted` mocks of the branch's `api/`
-  modules, a `settle()` drain, and one check walked idle → running → concluded → retried.
-- `src/store/assessment/__tests__/assessment.sharedTimeout.test.ts` — the watchdog over unclocked time under
-  fake timers: arm, stand down while the check's own clock runs, re-arm when it pauses.
-- `src/store/tradein/__tests__/tradein.listener.copy.test.ts` — a confirm window: the copy action, the
-  confirmed state, and its own clearing after `COPY_CONFIRM_MS`.

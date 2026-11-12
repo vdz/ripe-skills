@@ -113,18 +113,6 @@ vi.mock('@/api/getDemos', () => ({ getDemos: vi.fn() }));
 // ✅ If the reducer is calling out, the bug is in the reducer; fix it first
 ```
 
-### Don't reach into Immer drafts
-
-`createReducer` uses Immer. Don't assert on draft-specific properties; assert on the materialised state.
-
-```typescript
-// ❌ Wrong — exposes Immer internals
-expect(next.byId.a[immerDraftSymbol]).toBe(...);
-
-// ✅ Right — assert on the value
-expect(next.byId.a.name).toBe('A');
-```
-
 ## File Location
 
 ```
@@ -137,15 +125,3 @@ Always inside `__tests__/`. Imports use `../<file>`:
 import { demosReducer } from '../demos.reducer';
 import { fetchDemos, fetchDemosSuccess } from '../demos.actions';
 ```
-
-## Worked Examples in the Wild
-
-Real files in `mce-blueprint`:
-- `src/store/ui/__tests__/ui.reducer.test.ts` — one `describe` per concern (altitude, selection,
-  viewport, dirty tracking, appPreview). The `selection` block is the one to copy: every transition
-  is paired with its no-op counterpart ("clears a matching selection" / "leaves a non-matching
-  selection alone"). The `viewportSized` case is the clearest example of asserting a *merge* rather
-  than a replace.
-- `src/store/plan/__tests__/plan.reducer.test.ts` — cascade cases: `screenRemoved` deleting
-  dependent edges and its hosted flow. Shows how to assert an invariant ("a plan must never hold
-  an orphan flow") rather than a field value.

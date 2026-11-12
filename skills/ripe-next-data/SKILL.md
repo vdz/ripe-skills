@@ -14,10 +14,10 @@ The server owns the data. Client components never fetch it, and no client store 
 - Caching is opt-in. Put `'use cache'` on reads that are shared or rarely change, and tag them:
   ```ts
   export async function listTaskTemplates(type: EventType) {
-    'use cache';
-    cacheTag(`templates:${type}`);
-    cacheLife('days');
-    return parseTemplates(await query(type));
+  	'use cache';
+  	cacheTag(`templates:${type}`);
+  	cacheLife('days');
+  	return parseTemplates(await query(type));
   }
   ```
   Never cache per-viewer data. `cookies()`/`headers()` cannot be read inside `'use cache'`, and caching RLS-scoped rows (even keyed by viewer) bypasses RLS on cache hits. Stream per-viewer reads inside `<Suspense>` instead.
@@ -30,10 +30,10 @@ Each mutation is one Server Action in `app/<route>/actions.ts`, always in the sa
 'use server';
 const input = z.object({ taskId: taskIdSchema, status: taskStatusSchema });
 export async function setStatusAction(formData: FormData) {
-  const viewer = await requireRole();                 // 1. auth
-  const parsed = input.parse(Object.fromEntries(formData)); // 2. parse
-  await setTaskStatus({ viewer, ...parsed });         // 3. mutate via lib/db
-  updateTag(`tasks:${viewer.personId}`);              // 4. invalidate (read-your-writes)
+	const viewer = await requireRole();                 // 1. auth
+	const parsed = input.parse(Object.fromEntries(formData)); // 2. parse
+	await setTaskStatus({ viewer, ...parsed });         // 3. mutate via lib/db
+	updateTag(`tasks:${viewer.personId}`);              // 4. invalidate (read-your-writes)
 }
 ```
 

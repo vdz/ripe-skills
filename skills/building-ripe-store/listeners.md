@@ -71,17 +71,19 @@ All listener arrays are registered centrally in `store/listener.ts`: `initAppLis
 
 The example above destructures `{ dispatch, getState }` for brevity; a listener that calls more than two members of the api takes it whole as `api` and reads `api.dispatch`, `api.getState()`, `api.delay()`, `api.signal`, `api.cancelActiveListeners()`, `api.extra.router` (the app's router, for a redirect — see [building-ripe-routing → navigation.md](../building-ripe-routing/navigation.md#programmatic-navigation-from-listeners)). `getState()` returns `RootState` — no cast.
 
-## Service Modules — Exempt from "All Logic in Listeners"
+## Service Modules
 
-Service modules are blackbox dependencies the app calls — Native bridges, async persistence libraries, third-party API SDKs, the clipboard API, OS integrations. **Their internals are not subject to Ripe's "all logic in listeners" rule.** A storage driver can use callbacks, a Native bridge can chain promises, an SDK can have its own internal state machine. Ripe applies at the **app boundary** — the listener wraps the service module and exposes a clean dispatch interface.
+Service modules (a native bridge, a storage driver, an SDK, the clipboard API, an OS integration) keep their own internals, which Ripe does not rewrite. A storage driver can use callbacks, a native bridge can chain promises, an SDK can have its own internal state machine. The branch reaches one through its `api/` front (see [api.md → Thin Fronts](api.md#thin-fronts-over-libmodules)), and the listener calls that front. Ripe applies at the **app boundary**: the listener decides, the api function performs the side effect, and the result comes back as a dispatch.
 
 ```typescript
-// store/storage/storage.listener.ts — listener wrapping an async persistence module
+// store/storage/storage.listener.ts — listener calling an api front over an async persistence module
+import { writeSettings } from './api/storage';
+
 {
 	actionCreator: persistSettings,
 	effect: async (action, { dispatch }) => {
 		try {
-			await asyncStorage.set('settings', action.payload.settings);
+			await writeSettings(action.payload.settings);
 			dispatch(persistSettingsSuccess());
 		} catch (err) {
 			reportError('storage/persistSettings', err);
@@ -91,7 +93,7 @@ Service modules are blackbox dependencies the app calls — Native bridges, asyn
 },
 ```
 
-The `asyncStorage` module's internals — promise chains, key validation, IndexedDB transactions — are off-limits to Ripe. We don't refactor it to dispatch actions; we wrap it. The rule for the wrapper: one listener entry per intent, error handling at the boundary, no leakage of module-internal state into the store.
+The storage module's internals (promise chains, key validation, IndexedDB transactions) stay inside it. We don't refactor it to dispatch actions; `api/storage.ts` fronts it. The rule for the listener: one entry per intent, error handling at the boundary, no leakage of module-internal state into the store.
 
 **How to recognise a service module** (vs an app concern that should be a listener): you didn't write it AND you wouldn't write it. Standard library, OS API, framework module, npm package's public surface — service module. Your own `apiClient.ts` that you wrote two days ago — that's an app concern; its logic belongs in listeners.
 
@@ -196,8 +198,6 @@ The `cancelActiveListeners + delay` debounce pattern is right for a narrow set o
 - Single-shot API calls (fetch on route enter) — no concurrency to cancel.
 - Idempotent dispatches — if the effect is the same regardless of how many times it fires, debouncing is overhead.
 - Concurrent guards — that's [Pattern 8](#pattern-8-concurrent-action-guards), not this.
-
-If you find yourself reaching for `cancelActiveListeners` more than once or twice across a project, audit: most listeners shouldn't need it.
 
 ## Pattern 5: Preemptive Hydration via `setLocation`
 

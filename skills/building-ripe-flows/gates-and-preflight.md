@@ -1,6 +1,6 @@
 # Gates and Preflight — Preconditions as Flow Steps
 
-> **`[contract-only]` — the whole of this file.** Gates are realized in `@mcesystems/dtl` (`src/lib/gates/`) and the VFUK trade-in renovation, and specified by ADR-0010 and ADR-0011 in the canonical `ripe-flows` repo. **They do NOT exist in `ripe-flows` code** — do not grep `ripe-flows` for `runGate` and expect to find it. This is the authoritative model; build a gate by transcribing this contract, or import DTL's `gates/` if the project depends on it.
+> **`[contract-only]` — the whole of this file.** Gates are specified by ADR-0010 and ADR-0011 and have no worked example in this skill. This is the authoritative model; build a gate by transcribing this contract, or use the gate helpers of `@mcesystems/dtl` if the project already depends on it.
 
 ## When to read this
 - A step needs a precondition: a permission, a hardware toggle, a reachable network

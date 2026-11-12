@@ -18,10 +18,10 @@ import type { AppRouter } from '@/router/types';
 import type { RootState, AppDispatch } from './store';
 
 export const LOADING_STATES = {
-  idle: 'idle',
-  loading: 'loading',
-  loaded: 'loaded',
-  error: 'error',
+	idle: 'idle',
+	loading: 'loading',
+	loaded: 'loaded',
+	error: 'error',
 } as const;
 
 export type LoadingState = typeof LOADING_STATES[keyof typeof LOADING_STATES];
@@ -38,16 +38,16 @@ export type LoadingState = typeof LOADING_STATES[keyof typeof LOADING_STATES];
  * registry hand the creator to `startListening` without a cast.
  */
 type AnyActionCreator = { type: string; match: (action: unknown) => action is UnknownAction } & ((
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ...args: any[]
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	...args: any[]
 ) => UnknownAction);
 
 /** What every listener is handed beyond the store: the app's router, for the
  *  redirects that follow a listener's own logic. Handed in when the store is
  *  made, so a listener never waits on a component to supply it. */
 export interface ListenerExtra {
-  /** The router the app renders. `router.navigate(...)` moves the address. */
-  router: AppRouter;
+	/** The router the app renders. `router.navigate(...)` moves the address. */
+	router: AppRouter;
 }
 
 /** The side effect a listener runs. Receives the matched action and the
@@ -55,27 +55,27 @@ export interface ListenerExtra {
  *  `extra.router`), typed to this app's store so no effect has to widen or
  *  narrow what it is handed. */
 export type ListenerEffect = (
-  action: UnknownAction,
-  listenerApi: ListenerEffectAPI<RootState, AppDispatch, ListenerExtra>,
+	action: UnknownAction,
+	listenerApi: ListenerEffectAPI<RootState, AppDispatch, ListenerExtra>,
 ) => void | Promise<void>;
 
 /** A listener that fires on one action creator. */
 export interface ActionListener {
-  /** Fire the effect when this action is dispatched. To match several actions,
-   *  use a `MatcherListener` with `isAnyOf(a, b, …)`. */
-  actionCreator: AnyActionCreator;
-  /** The side effect to run. May be async. */
-  effect: ListenerEffect;
+	/** Fire the effect when this action is dispatched. To match several actions,
+	 *  use a `MatcherListener` with `isAnyOf(a, b, …)`. */
+	actionCreator: AnyActionCreator;
+	/** The side effect to run. May be async. */
+	effect: ListenerEffect;
 }
 
 /** A listener that fires when a predicate matches the action. */
 export interface MatcherListener {
-  /** Fire when this predicate matches (e.g. `isAnyOf(actionA, actionB)`). A type
-   *  predicate, like `isAnyOf` and every creator's `match`, so RTK's matcher
-   *  overload accepts it as is. */
-  matcher: (action: unknown) => action is UnknownAction;
-  /** The side effect to run. May be async. */
-  effect: ListenerEffect;
+	/** Fire when this predicate matches (e.g. `isAnyOf(actionA, actionB)`). A type
+	 *  predicate, like `isAnyOf` and every creator's `match`, so RTK's matcher
+	 *  overload accepts it as is. */
+	matcher: (action: unknown) => action is UnknownAction;
+	/** The side effect to run. May be async. */
+	effect: ListenerEffect;
 }
 
 /** Per-branch listener entry: exactly one trigger, an action creator or a
@@ -138,11 +138,11 @@ export type AppStartListening = TypedStartListening<RootState, AppDispatch, List
  *  goes to its own overload — typed end to end, no cast. Shared with the test
  *  harness so a test registers a listener exactly the way the app does. */
 export function registerListener(startListening: AppStartListening, entry: Listener): void {
-  if ('actionCreator' in entry) {
-    startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
-  } else {
-    startListening({ matcher: entry.matcher, effect: entry.effect });
-  }
+	if ('actionCreator' in entry) {
+		startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
+	} else {
+		startListening({ matcher: entry.matcher, effect: entry.effect });
+	}
 }
 
 /** Registers every branch's `Listener[]` with a fresh RTK listener middleware,
@@ -150,15 +150,15 @@ export function registerListener(startListening: AppStartListening, entry: Liste
  *  each store built by `makeStore` gets its own registrations rather than a
  *  shared, growing set. */
 export function initAppListeners(extra: ListenerExtra) {
-  const listenerMiddleware = createListenerMiddleware({ extra });
-  const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
+	const listenerMiddleware = createListenerMiddleware({ extra });
+	const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
 
-  for (const group of listeners) {
-    for (const entry of group) {
-      registerListener(startAppListening, entry);
-    }
-  }
-  return listenerMiddleware;
+	for (const group of listeners) {
+		for (const entry of group) {
+			registerListener(startAppListening, entry);
+		}
+	}
+	return listenerMiddleware;
 }
 ```
 
@@ -170,9 +170,7 @@ registrations. Nothing else calls it.
 per trigger shape, and a naive `listeners.flat().forEach((l) => startListening(l as never))`
 type-checks only because the cast hides the mismatch. The `in` narrowing hands each union member to
 its own overload with no cast, and the same function is what `makeTestHarness` calls — a test that
-passes against a different registration path is not testing production. Working reference for both
-halves: the MCE trade-in app's `src/store/listener.ts` and `src/store/__tests__/makeTestHarness.ts`
-(`mce`, `src/clients/mce/tradein`).
+passes against a different registration path is not testing production.
 
 ---
 
@@ -194,8 +192,8 @@ import { routerReducer } from './router/router.reducer';
 /** The app's branches. Exported for the test harness under `__tests__`, which
  *  builds an isolated store with exactly this shape and only the listeners under test. */
 export const reducer = {
-  app: appReducer,
-  router: routerReducer,
+	app: appReducer,
+	router: routerReducer,
 };
 
 /** The store's shape, spelled from the reducer map so `makeStore` can accept
@@ -205,12 +203,12 @@ export type RootState = StateFromReducersMapObject<typeof reducer>;
 /** Build the app's store. `router` is the one the app renders, handed to every
  *  listener for its redirects. Called once, from `main.tsx`. */
 export function makeStore(router: AppRouter, preloadedState?: Partial<RootState>) {
-  return configureStore({
-    reducer,
-    preloadedState,
-    middleware: (getDefaultMiddleware) =>
-      getDefaultMiddleware().prepend(initAppListeners({ router }).middleware),
-  });
+	return configureStore({
+		reducer,
+		preloadedState,
+		middleware: (getDefaultMiddleware) =>
+			getDefaultMiddleware().prepend(initAppListeners({ router }).middleware),
+	});
 }
 
 export type AppStore = ReturnType<typeof makeStore>;
@@ -240,19 +238,16 @@ export const useAppDispatch = () => useDispatch<AppDispatch>();
 
 /** Typed `useSelector`, so selectors read a known state shape. */
 export const useAppSelector = <T>(selector: (state: RootState) => T): T =>
-  useSelector(selector);
+	useSelector(selector);
 ```
 
 ---
 
 ## src/store/__tests__/makeTestHarness.ts
 
-The one test seam: an isolated store over the app's own `reducer` map, with only the listeners
-under test registered through the app's own `registerListener`, and every dispatched action
-recorded. Full source and rules in
-[building-ripe-tests → the harness](../building-ripe-tests/SKILL.md#the-harness); scaffold it
-verbatim from there. It lives inside `store/` because it is the store's test seam, not a
-project-wide `src/test-utils.ts`.
+Copy the source verbatim from
+[building-ripe-tests → The Harness](../building-ripe-tests/SKILL.md#the-harness). That section is
+its only copy.
 
 ---
 
@@ -277,12 +272,12 @@ export const isDevBuild: boolean = import.meta.env.DEV;
 import type { LoadingState } from '@/store/types';
 
 export interface AppState {
-  /** True once the boot sequence has finished. */
-  loaded: boolean;
-  /** Mirrors `navigator.onLine`, kept current by the app listener. */
-  online: boolean;
-  /** Where the boot sequence is. */
-  status: LoadingState;
+	/** True once the boot sequence has finished. */
+	loaded: boolean;
+	/** Mirrors `navigator.onLine`, kept current by the app listener. */
+	online: boolean;
+	/** Where the boot sequence is. */
+	status: LoadingState;
 }
 ```
 
@@ -314,23 +309,23 @@ import type { AppState } from './types';
 import { appLoaded, wentOnline, wentOffline } from './app.actions';
 
 const defaultState: AppState = {
-  loaded: false,
-  online: true,
-  status: LOADING_STATES.idle,
+	loaded: false,
+	online: true,
+	status: LOADING_STATES.idle,
 };
 
 export const appReducer = createReducer(defaultState, (builder) => {
-  builder
-    .addCase(appLoaded, (state) => {
-      state.loaded = true;
-      state.status = LOADING_STATES.loaded;
-    })
-    .addCase(wentOnline, (state) => {
-      state.online = true;
-    })
-    .addCase(wentOffline, (state) => {
-      state.online = false;
-    });
+	builder
+		.addCase(appLoaded, (state) => {
+			state.loaded = true;
+			state.status = LOADING_STATES.loaded;
+		})
+		.addCase(wentOnline, (state) => {
+			state.online = true;
+		})
+		.addCase(wentOffline, (state) => {
+			state.online = false;
+		});
 });
 ```
 
@@ -342,13 +337,13 @@ export const appReducer = createReducer(defaultState, (builder) => {
 import type { Location } from 'react-router-dom';
 
 export interface RouterState {
-  /** The router's current location, or null before the first navigation. */
-  location: Location | null;
+	/** The router's current location, or null before the first navigation. */
+	location: Location | null;
 }
 
 export interface SetLocationPayload {
-  /** The location the router just navigated to. */
-  location: Location;
+	/** The location the router just navigated to. */
+	location: Location;
 }
 ```
 
@@ -373,12 +368,12 @@ import type { RouterState } from './types';
 import { setLocation } from './router.actions';
 
 const defaultState: RouterState = {
-  location: null,
+	location: null,
 };
 
 export const routerReducer = createReducer(defaultState, (builder) => {
-  builder.addCase(setLocation, (state, action) => {
-    state.location = action.payload.location;
-  });
+	builder.addCase(setLocation, (state, action) => {
+		state.location = action.payload.location;
+	});
 });
 ```

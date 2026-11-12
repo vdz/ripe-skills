@@ -19,16 +19,19 @@ Feature listeners react to `setLocation` to load data before the page renders:
 // store/products/products.listeners.ts
 import { matchPath } from "react-router-dom";
 import { setLocation } from "@/store/router/router.actions";
+import { fetchProductsApi } from "./api/fetchProductsApi";
 
-listenerMiddleware.startListening({
-  actionCreator: setLocation,
-  effect: async (action, { dispatch }) => {
-    if (matchPath("/products", action.payload.location.pathname)) {
-      const payload = await fetchProductsApi();
-      dispatch(fetchProductsSuccess(payload));
-    }
-  },
-});
+export const productsListeners: Listener[] = [
+	{
+		actionCreator: setLocation,
+		effect: async (action, { dispatch }) => {
+			if (matchPath("/products", action.payload.location.pathname)) {
+				const payload = await fetchProductsApi();
+				dispatch(fetchProductsSuccess(payload));
+			}
+		},
+	},
+];
 ```
 
 Each store branch owns its own `setLocation` listener — no central route controller. See [building-ripe-store/listeners.md → Pattern 5](../building-ripe-store/listeners.md#pattern-5-preemptive-hydration-via-setlocation) for the full pattern.

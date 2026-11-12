@@ -288,11 +288,15 @@ export const AddToCartButton = styled.button`...`;
 export const WishlistButton = styled.button`...`;
 ```
 
-If a styled file exceeds ~150 lines, split by section:
+If a styled file passes ~150 lines, the component has a second responsibility: split the component rather than the styled file, each part with its own `.styled.tsx`:
 ```
 ProductPage/
 ├── ProductPage.tsx
 ├── ProductPage.styled.tsx       # Layout and header only
-├── ProductGallery.styled.tsx    # Gallery section
-└── ProductActions.styled.tsx    # Buttons and CTAs
+├── ProductGallery/
+│   ├── ProductGallery.tsx
+│   └── ProductGallery.styled.tsx
+└── ProductActions/
+    ├── ProductActions.tsx
+    └── ProductActions.styled.tsx
 ```

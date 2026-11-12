@@ -15,10 +15,10 @@ The `app/` tree is the route map. There is no router-to-store bridge: the server
   ```tsx
   const paramsSchema = z.object({ eventId: eventIdSchema });
   export default async function EventPage(props: { params: Promise<unknown> }) {
-    const viewer = await requireRole();
-    const { eventId } = paramsSchema.parse(await props.params);
-    const event = await getEvent({ viewer, eventId });
-    return <EventView event={event} />;
+  	const viewer = await requireRole();
+  	const { eventId } = paramsSchema.parse(await props.params);
+  	const event = await getEvent({ viewer, eventId });
+  	return <EventView event={event} />;
   }
   ```
 - **`proxy.ts` handles the network boundary only**: session cookie refresh, coarse redirects. It runs on Node. Every page and action still calls `requireRole()`.

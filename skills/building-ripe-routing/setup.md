@@ -24,7 +24,7 @@ import type { AppRouter } from "./types";
 
 /** The app's router. Made once, in main.tsx, before the store. */
 export function createAppRouter(): AppRouter {
-  return createHashRouter(routes); // or createBrowserRouter(routes, { basename })
+	return createHashRouter(routes); // or createBrowserRouter(routes, { basename })
 }
 ```
 
@@ -34,9 +34,9 @@ const router = createAppRouter();
 const store = makeStore(router);
 
 createRoot(container).render(
-  <Provider store={store}>
-    <RouterProvider router={router} />
-  </Provider>,
+	<Provider store={store}>
+		<RouterProvider router={router} />
+	</Provider>,
 );
 ```
 
@@ -52,8 +52,8 @@ import type { IndexRouteObject, NonIndexRouteObject, createHashRouter } from "re
 
 /** A route with the app's vocabulary name. */
 export type AppRouteObject =
-  | (IndexRouteObject & { name: string })
-  | (Omit<NonIndexRouteObject, "children"> & { name: string; children?: AppRouteObject[] });
+	| (IndexRouteObject & { name: string })
+	| (Omit<NonIndexRouteObject, "children"> & { name: string; children?: AppRouteObject[] });
 
 /** The app's router: the hash (or browser) one in the app, a memory one in a
  *  test. All are the same data router, so a listener navigates each the same way. */
@@ -66,43 +66,45 @@ import type { AppRouteObject } from "./types";
 import { App } from "@/components/App/App";
 import { Home } from "@/components/Home/Home";
 import { Shop } from "@/components/Shop/Shop";
+import { Request } from "@/components/Request/Request";
+import { AddCustomer } from "@/components/AddCustomer/AddCustomer";
 import { NotFound } from "@/components/NotFound/NotFound";
 
 export const routes: AppRouteObject[] = [
-  {
-    path: "/",
-    name: "root",
-    element: <App />,
-    children: [
-      {
-        index: true,
-        name: "home",
-        element: <Home />,
-      },
-      {
-        path: "shop/:shopId",
-        name: "shop",
-        element: <Shop />,
-        children: [
-          {
-            path: "request/:requestId",
-            name: "request",
-            element: <Request />,
-          },
-          {
-            path: "add",
-            name: "add-customer",
-            element: <AddCustomer />,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    path: "*",
-    name: "not-found",
-    element: <NotFound />,
-  },
+	{
+		path: "/",
+		name: "root",
+		element: <App />,
+		children: [
+			{
+				index: true,
+				name: "home",
+				element: <Home />,
+			},
+			{
+				path: "shop/:shopId",
+				name: "shop",
+				element: <Shop />,
+				children: [
+					{
+						path: "request/:requestId",
+						name: "request",
+						element: <Request />,
+					},
+					{
+						path: "add",
+						name: "add-customer",
+						element: <AddCustomer />,
+					},
+				],
+			},
+		],
+	},
+	{
+		path: "*",
+		name: "not-found",
+		element: <NotFound />,
+	},
 ];
 ```
 
@@ -112,33 +114,28 @@ The root `App` component bridges React Router into Redux via a single `useEffect
 
 ```typescript
 // src/components/App/App.tsx
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { useDispatch } from "react-redux";
-import { I18nextProvider } from "react-i18next";
+import { useAppDispatch } from "@/store";
 import { setLocation } from "@/store/router/router.actions";
 import { AppWrapper } from "./App.styled";
-import i18n from "@/i18n";
-import { AppLoader } from "@/components/AppLoader/AppLoader";
-import { useAppSelector } from "@/store/store";
 
 export function App() {
-  const location = useLocation();
-  const dispatch = useDispatch();
+	// ═══ SETUP ═══
+	const dispatch = useAppDispatch();
+	const location = useLocation();
 
-  useEffect(() => {
-    dispatch(setLocation({ location }));
-  }, [location, dispatch]);
+	// ═══ BRIDGE: Router → Store ═══
+	useEffect(() => {
+		dispatch(setLocation({ location }));
+	}, [location]);
 
-  return (
-    <AppWrapper>
-      <I18nextProvider i18n={i18n}>
-        <Suspense fallback={<AppLoader />}>
-          <Outlet />
-        </Suspense>
-      </I18nextProvider>
-    </AppWrapper>
-  );
+	// ═══ RETURN ═══
+	return (
+		<AppWrapper>
+			<Outlet />
+		</AppWrapper>
+	);
 }
 ```
 
@@ -151,11 +148,11 @@ This dispatches the **full `Location` object** (not just pathname) so listeners 
 import type { Location } from "react-router-dom";
 
 export type RouterState = {
-  location: Location | null;
+	location: Location | null;
 };
 
 export interface SetLocationPayload {
-  location: Location;
+	location: Location;
 }
 ```
 
@@ -174,13 +171,13 @@ import type { RouterState } from "./types";
 import { setLocation } from "./router.actions";
 
 export const defaultState: RouterState = {
-  location: null,
+	location: null,
 };
 
 export const routerReducer = createReducer<RouterState>(defaultState, (builder) => {
-  builder.addCase(setLocation, (state, action) => {
-    state.location = action.payload.location;
-  });
+	builder.addCase(setLocation, (state, action) => {
+		state.location = action.payload.location;
+	});
 });
 ```
 

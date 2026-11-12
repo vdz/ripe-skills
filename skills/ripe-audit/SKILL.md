@@ -23,23 +23,19 @@ A passing audit means a new contributor can read any file in the project and und
 - After a feature lands, before merging to main
 - On a fresh project before opening it up to team contributions
 - When `/ripe-audit` is invoked as a slash command (with or without a scope path)
+- Also invoked as `/ripe-audit [scope]`.
 
 The audit is the **standards** axis of a review — Ripe compliance, clean code, organisation. It does not check fidelity to the feature's spec or plan; pair it with whatever spec-review step your workflow has.
 
 ## How to run
 
-1. Read the checklists for each lens — `checklists/components.md`, `checklists/store.md`, `checklists/routing.md`, `checklists/flows.md` (only if the project has a flow engine — `src/store/flows/`), `checklists/tests.md`, `checklists/clean-code.md`, `checklists/organisation.md`.
-2. For each check, run the listed greps / heuristics across the project's source tree (`src/` by default, or the scope path passed via `/ripe-audit <scope>`).
-3. For each hit, **auto-grade** per `grading.md` (H/M/L). The reviewer can override in their per-card comment.
-4. Read the project's `CLAUDE.md` — note any documented deviations and mark them as `(Skip)` rather than re-litigating.
-5. Generate the HTML report at `<project>/docs/audits/<YYYY-MM-DD>-ripe-audit.html` using `report-template.html` as the skeleton.
-6. Tell the user the report path. They open it, comment per-finding, hit "Copy all comments", paste back.
+Run every applicable checklist across the scope (`src/` by default, or the path passed via `/ripe-audit <scope>`), grade per `grading.md`, apply the project's documented deviations as `(Skip)`, write the report from `report-template.html` to `<project>/docs/audits/<YYYY-MM-DD>-ripe-audit.html`, and hand the reviewer the path. They open it, comment per-finding, hit "Copy all comments", and paste back.
 
 See `runner.md` for the full end-to-end sequence.
 
 ## Runtime detection
 
-If `package.json` depends on `next`, audit against `ripe-architecture-docs/principles.md` and the `ripe-next-*` skills. Grade the principle, not the Vite mechanism: a missing Redux store or React Router isn't a finding. Next-specific findings: `'use client'` higher than needed, DB access outside `lib/db`, runtime CSS-in-JS, `middleware.ts` on 16.x, actions without `requireRole()` + Zod, server data mirrored in a client store.
+If `package.json` depends on `next`, audit against the Ripe principles ([ripe-next-init/principles.md](../ripe-next-init/principles.md)) and the `ripe-next-*` skills. Grade the principle, not the Vite mechanism: a missing Redux store or React Router isn't a finding. Next-specific findings: `'use client'` higher than needed, DB access outside `lib/db`, runtime CSS-in-JS, `middleware.ts` on 16.x, actions without `requireRole()` + Zod, server data mirrored in a client store.
 
 ## Scope
 
@@ -62,21 +58,6 @@ HTML at `<project>/docs/audits/<YYYY-MM-DD>-ripe-audit.html`, built from
 - Appendix: skipped / documented-deviation items
 
 The HTML's JavaScript MUST use literal `>` and `&` characters inside `<script>` blocks — browsers don't decode entities inside `<script>`, and entity-escaped JS is a silent parse error. See `report-template.html`.
-
-> **Related — the `html-report` skill.** This audit ships its own purpose-built
-> `report-template.html` (per-finding cards, severity badges, reviewer comment fields) —
-> keep using it for audits. The general **`html-report`** skill is the same
-> self-contained-single-file philosophy applied to *non-audit* reports (process
-> explainers, decision records, write-ups); reach for `/html-report` when you want a
-> standalone report that isn't a Ripe audit. The audit's bespoke format is the better fit
-> here; the cross-reference is just so the two stay aware of each other.
-
-## Skill OR /ripe-audit slash command — both
-
-Ship as both:
-
-- **Skill** — invoked by intent. "Audit this for Ripe adherence" → the skill runs.
-- **Slash command** — `/ripe-audit [scope]` for explicit triggering. Scope defaults to whole repo; can be a path for focused passes. The command wraps the skill invocation.
 
 ## Files
 

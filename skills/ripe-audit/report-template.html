@@ -12,9 +12,8 @@ Placeholders to fill at generation time:
   {{OK_LIST}}           bulleted list of OK findings
   {{SKIP_LIST}}         bulleted list of skipped/documented-deviation items
 
-CRITICAL: the <script> block uses LITERAL > and & characters. Browsers do NOT
-decode HTML entities inside <script>. Entity-escaped JS is a silent parse error
-and the copy button will quietly fail. Keep it literal.
+Keep literal `>` and `&` inside this <script>: browsers do not decode HTML entities
+there, and entity-escaped JS fails silently (the copy button does nothing).
 
 Card template (one per finding):
 

@@ -19,11 +19,12 @@ This is the sequence an agent follows when the audit is invoked.
 Process in this order; findings accumulate into a single report:
 
 1. `checklists/store.md` — usually the most findings, biggest leverage.
-2. `checklists/components.md`
-3. `checklists/routing.md`
-4. `checklists/tests.md`
-5. `checklists/clean-code.md`
-6. `checklists/organisation.md`
+2. `checklists/flows.md` — only when `src/store/flows/` exists.
+3. `checklists/components.md`
+4. `checklists/routing.md`
+5. `checklists/tests.md`
+6. `checklists/clean-code.md`
+7. `checklists/organisation.md`
 
 For each check:
 - Run the listed grep(s) / heuristic(s).

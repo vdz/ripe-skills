@@ -35,7 +35,7 @@ Decide, in writing:
 
 Present the step list + branch sketch to the owner. Get explicit approval. Only then start Steps 1–6.
 
-The worked example below is `troubleshoot` (Device Doctor) from the canonical `ripe-flows` repo — a full-checkup diagnostic with a triage fork, a focused-run skip, an async-intake subsystem, a connectivity guard, a cleanup sub-flow, and a derived report.
+The worked example below is `troubleshoot` (Device Doctor) — a full-checkup diagnostic with a triage fork, a focused-run skip, an async-intake subsystem, a connectivity guard, a cleanup sub-flow, and a derived report.
 
 ---
 
@@ -174,7 +174,7 @@ Two rules the full reference expands on: every `switch` case delegates to a pure
 
 ## Step 4: R2 — Only If There's a Conclusion
 
-Most flows stop at Step 3 — definition + brain + utils + view, no reducer. `troubleshoot` is the exception: it derives a **report** on reaching `summary`, consumed outside the flow. That derived conclusion is R2, so it earns a tiny branch.
+Most flows stop at Step 3 — declared flow + listener + utils + view, no reducer. `troubleshoot` is the exception: it derives a **report** on reaching `summary`, consumed outside the flow. That derived conclusion is R2, so it earns a tiny branch.
 
 ```typescript
 // src/store/troubleshoot/types.ts
@@ -272,7 +272,7 @@ The engine stays generic: `flows.reducer.ts` names the app's flows as data and i
 
 **A branching flow needs a brain** (the `flowNext` switch above). **A purely linear flow barely needs one** — the whole brain is a six-line `flowNext` listener that computes `nextStep(flow)` and commits `flowSetCurrent`, with no `switch`. The `cleanup` sub-flow is exactly that; the code is in [the-brain-listener.md → the linear default](the-brain-listener.md#the-linear-default-and-the-two-ways-to-advance).
 
-**`[contract-only]`** — production `@mcesystems/dtl` DRYs even that away with an *engine-level* default-advance listener (`flows.listener.ts`) so a linear journey costs a declaration and *zero* listener code. The canonical `ripe-flows` engine ships **no** listener, and the MCE trade-in app deleted the one it inherited because its single journey branches and nothing called the linear default. Write the six lines; a branching flow always writes its own `flowNext` switch. Carry an engine listener only if a second, genuinely linear flow appears.
+**`[contract-only]`** — an *engine-level* default-advance listener can DRY even that away, so a linear journey costs a declaration and *zero* listener code. The engine this skill teaches ships **no** listener. Write the six lines; a branching flow always writes its own `flowNext` switch. Carry an engine listener only if a second, genuinely linear flow appears.
 
 ---
 

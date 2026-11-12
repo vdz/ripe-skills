@@ -7,7 +7,7 @@ description: Creates and modifies Redux store branches following The Ripe Method
 
 ## Cardinal Rules
 
-These are non-negotiable. Every other section in this skill assumes them.
+These seven rules hold for every task in this skill; the sections below build on them.
 
 **1. Action payloads are interfaces with named fields — always.**
 Every action that carries data has a payload `interface` in `types.ts`. Even single-value payloads.
@@ -30,7 +30,7 @@ No `undefined`. Use `null` for optional refs, `LOADING_STATES.idle` for status, 
 Components don't `dispatch(fetchX())` on mount. Listeners react to navigation, auth, or init signals — so no component owns both "decide when to fetch" and "render the result". That coupling is the thing Ripe removes: left in place it spreads — every page repeats it, every test mocks it. See [listeners.md](listeners.md#pattern-5-preemptive-hydration-via-setlocation).
 
 **6. Derived selectors are memoised — but not every prop needs a named selector.**
-Any *named* selector that returns a new array, object, or computed structure on every call must be wrapped with `createSelector` from `@reduxjs/toolkit` (already bundled). Plain function selectors are right for direct slice reads, lookups by id, and primitive returns — they're naturally reference-stable. Components don't need a named selector for every prop read; inline `useAppSelector((s) => s.x.y)` is fine for one-off direct reads. Named selectors earn their place when they're branch-level useful, derived/computed, or carry semantic meaning. See [state-shape.md](state-shape.md#selectors-and-memoisation).
+Any *named* selector that returns a new array, object, or computed structure on every call must be wrapped with `createSelector` from `@reduxjs/toolkit` (already bundled). Plain function selectors are right for direct slice reads, lookups by id, and primitive returns — they're naturally reference-stable. Components don't need a named selector for every prop read; inline `useAppSelector((s) => s.x.y)` is fine for one-off direct reads. Named selectors earn their place when they're branch-level useful, derived/computed, or carry semantic meaning. See [selectors.md](selectors.md).
 
 **7. The app's own types are the truth; the api function formats the response into them.**
 Each branch's `types.ts` declares its state types in its own terms, shaped for the screens. It never aliases or re-exports a service client's types (`type Tutorial = GetTutorialResult["tutorial"]`), and no reducer, listener, selector or component imports them. Only the `api/` functions import the client's types, and each one formats its response into the branch's types. Write the formatter even when it copies every field unchanged: when the schema changes, the api function absorbs the change and the state keeps its shape.
@@ -85,7 +85,7 @@ store/
 
 Tests live in `__tests__/` — never alongside source files. Imports use `../` to reach the parent.
 
-The store vocabulary is exactly this: `types`, `actions`, `reducer`, `selectors`, `listener`, `api/`. There is no `.brain.ts`, no `.definition.ts`, no `.config.ts` inside a branch — a listener decides, a reducer declares its defaults literally, and constants live in `types.ts` as `as const` maps with their unions derived from them.
+The store vocabulary is exactly this: `types`, `actions`, `reducer`, `selectors`, `listener`, `api/`. Decisions live in the listener, defaults in the reducer's literal, and constants in `types.ts` as `as const` maps with their unions derived from them.
 
 A branch that grows past one listener file splits it by concern under `listeners/` (`store/diagnostics/listeners/clock.listener.ts`, `camera.listener.ts`, …) and re-exports the concatenated array from `<feature>.listener.ts`; the root still registers one array per branch.
 
@@ -112,7 +112,7 @@ Two placement tests, and nothing else:
 
 Code copied in from a library or a sibling app carries a provenance header — where it came from, at which revision, what was kept and what was not — and everything the app does not run is deleted rather than carried. **Its documentation is rewritten on copy, not kept:** a module whose JSDoc describes another tenant's flags is worse than one with none.
 
-Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevice`, `index`). Its index JSDoc names this app's modes — in the trade-in app, full mock (`?mockJourney=1`: the session listener skips the auth handshake and the device api answers with canned facts) and hybrid (`?mockDevice=1`: canned facts, real session) — the flags are sessionStorage-sticky so a reload keeps the mode, and every read is guarded by `isDevBuild` from `config.ts` so the module drops out of the production bundle. A branch reaches it through its own `api/` function, never from a component.
+Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevice`, `index`). Its index JSDoc names the app's modes. Example, from the trade-in app: full mock (`?mockJourney=1`: the session listener skips the auth handshake and the device api answers with canned facts) and hybrid (`?mockDevice=1`: canned facts, real session). The flags are sessionStorage-sticky so a reload keeps the mode, and every read is guarded by `isDevBuild` from `config.ts` so the module drops out of the production bundle. A branch reaches it through its own `api/` function, never from a component.
 
 ## Common Tasks
 

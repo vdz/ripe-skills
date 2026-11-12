@@ -43,7 +43,7 @@ export function AssessmentJourney() {
 }
 ```
 
-A step that stages a library screen — an explainer beat, then the check — is a **host that takes its screen as `children`** (`DtlTestStep`) and renders it bare once the step is live. A host that draws its own frame over the screen it wraps is a finding (`COMPONENT-M-RENDER-REGISTRY`, which also covers a host drawn over the screen it wraps).
+A step that stages a library screen — an explainer beat, then the check — is a **host that takes its screen as `children`** (`DtlTestStep`) and renders it bare once the step is live. A host that draws its own frame over the screen it wraps is a finding (`COMPONENT-M-RENDER-REGISTRY`).
 
 `FlowHost` itself is trivial — it surfaces the flow's status as a `data-status` attribute so the styled wrapper (and a test) can read it, and renders its children:
 
@@ -140,7 +140,7 @@ export interface DtlTestStepProps extends StepViewProps {
 }
 ```
 
-Passing `step` is what makes one component journey-portable: the camera check renders at `cameraBack` and `cameraFront` from one file. A step component's props stop at identity — a timeout, a skip flag, a threshold is a **parameter**, declared on the check's record in the diagnostics reducer's defaults and selected by step id (`selectCameraParams(state, step)`), never threaded through props (`COMPONENT-M-PARAM-PROP`; see [building-ripe-components → Props Are Identity](../building-ripe-components/SKILL.md#props-are-identity-parameters-come-from-the-branchs-defaults)). `[contract-only]` The canonical `ripe-flows` demo bakes the step id into each component (`useFlowStep(flowId, 'battery')`) with a bare `{ flowId }` — fine for a one-off demo, but a shared check needs `step`.
+Passing `step` is what makes one component journey-portable: the camera check renders at `cameraBack` and `cameraFront` from one file. A step component's props stop at identity — a timeout, a skip flag, a threshold is a **parameter**, declared on the check's record in the diagnostics reducer's defaults and selected by step id (`selectCameraParams(state, step)`), never threaded through props (`COMPONENT-M-PARAM-PROP`; see [building-ripe-components → Props Are Identity](../building-ripe-components/SKILL.md#props-are-identity-parameters-come-from-the-branchs-defaults)). `[contract-only]` A one-off demo can bake the step id into each component (`useFlowStep(flowId, 'battery')`) with a bare `{ flowId }`, but a shared check needs `step`.
 
 ## Mount-Once / Start-on-Activation
 
@@ -150,7 +150,7 @@ Passing `step` is what makes one component journey-portable: the camera check re
 
 Therefore **"start" work — fire a probe, dispatch a test-start — must run on the `false → true` activation, never in a bare mount effect.**
 
-**Preferred: put start work in the engine's entry listener**, not the component. The brain's `isAnyOf(flowStart, flowSetCurrent)` listener holds no latch, so it is idempotent and re-entrant by construction — it just overwrites the step's data. This is the `ripe-flows` approach (see [the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)). Prefer it.
+**Preferred: put start work in the engine's entry listener**, not the component. The brain's `isAnyOf(flowStart, flowSetCurrent)` listener holds no latch, so it is idempotent and re-entrant by construction — it just overwrites the step's data. This is the approach this skill teaches (see [the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)). Prefer it.
 
 **If you must latch start work in a component** (`[contract-only]`, DTL's `useTestLifecycle`): the latch must **re-arm on deactivation** — in the `[active]` effect's cleanup — not on unmount.
 
@@ -208,7 +208,7 @@ The header reads `status` for its label — never the presence of `currentStep`,
 
 ## Sub-flows Are Plain Composition
 
-A sub-flow is a second, independent, seeded flow — its own definition, brain, and step components. There is **no nesting primitive**. A parent step launches it and renders its host inline:
+A sub-flow is a second, independent, seeded flow — its own entry in `flows.reducer.ts`, listener (brain), and step components. There is **no nesting primitive**. A parent step launches it and renders its host inline:
 
 ```typescript
 // src/components/Troubleshoot/StorageStep.tsx (excerpt)
@@ -233,14 +233,14 @@ The child is just another flow rendered in a different place. It needs no R2 —
 
 ## Every Step Gets a URL — the URL Is a Projection `[contract-only]`
 
-*Proven in the VFUK trade-in (`mce .../components/RoutedJourney/`). The default for any routed flow: every screen / step / logical location has its own URL.*
+*Proven in the VFUK trade-in. The default for any routed flow: every screen / step / logical location has its own URL.*
 
 Three rules make per-step URLs safe:
 
-1. **One pure format constructs the URL from flow state.** A single `canonicalJourneyPath(flow)`-style function maps flow state to a hierarchical path — `/eligibility/<step-slug>`, `/eligibility/<step-slug>/info` for a step's sub-location, `/eligibility/result` when completed, `/eligibility/cancelled` (`journeyPaths.ts:4-19,67-75`). If there's a format for constructing a URL for a state, back/forward navigation is solvable mechanically.
-2. **The URL is a one-way *projection* of flow state — never a second source of truth.** A sync hook (VFUK: `useJourneyUrlSync` inside `RoutedJourney.tsx`) pushes the canonical path when flow state changes (`push` for forward progress, `replace` for corrections). The routes themselves are cosmetic — every route renders the same journey component; *flow state, not the route match, decides which screen shows* (`RoutedJourney.tsx:161-167`).
-3. **Browser navigation becomes a flow intent.** `popstate` to an earlier step's URL dispatches exactly one `flowBack`; the brain resolves it like any other intent (`RoutedJourney.tsx:85-117`). The URL never writes `currentStep` directly — the projection loop stays one-way.
+1. **One pure format constructs the URL from flow state.** A single `canonicalJourneyPath(flow)`-style function maps flow state to a hierarchical path — `/eligibility/<step-slug>`, `/eligibility/<step-slug>/info` for a step's sub-location, `/eligibility/result` when completed, `/eligibility/cancelled`. If there's a format for constructing a URL for a state, back/forward navigation is solvable mechanically.
+2. **The URL is a one-way *projection* of flow state — never a second source of truth.** A sync hook (VFUK: `useJourneyUrlSync`) pushes the canonical path when flow state changes (`push` for forward progress, `replace` for corrections). The routes themselves are cosmetic — every route renders the same journey component; *flow state, not the route match, decides which screen shows*.
+3. **Browser navigation becomes a flow intent.** `popstate` to an earlier step's URL dispatches exactly one `flowBack`; the brain resolves it like any other intent. The URL never writes `currentStep` directly — the projection loop stays one-way.
 
-Two hard-won implementation details worth copying: key back/forward freshness on `location.key`, not `useNavigationType()` (which reports a stale `POP` — a real logged bug), and hold a one-shot pending-intent latch so the projection effect doesn't re-assert the stale canonical path and fight the intent within the same commit (`RoutedJourney.tsx:20-26,59-68,124-148`).
+Two hard-won implementation details worth copying: key back/forward freshness on `location.key`, not `useNavigationType()` (which reports a stale `POP` — a real logged bug), and hold a one-shot pending-intent latch so the projection effect doesn't re-assert the stale canonical path and fight the intent within the same commit.
 
-The *generic reusable* NavigationAdapter (ADR-0002) remains unbuilt — VFUK's sync hook is bespoke, and that's fine. Write the small hook per app; don't build the abstraction until a second host shape forces it.
+There is no generic reusable NavigationAdapter (ADR-0002); VFUK's sync hook is bespoke. Write the small hook per app; build the abstraction only when a second host shape forces it.

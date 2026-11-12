@@ -67,20 +67,24 @@ This keeps the URL a projection of the store. A component rendering `<Navigate r
 Components use `useNavigate` for user-initiated navigation and `useParams` for route params:
 
 ```typescript
-export function HistoryQueue() {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const shopId = useAppSelector((state) => state.shop.id);
+import { text } from "@/assets/locales";
 
-  return (
-    <QueueWrapper>
-      <QueueRow>
-        <AddBackToQueue onClick={() => navigate(`/shop/${shopId}/history/readd/${requestId}`)}>
-          {t("re-add")}
-        </AddBackToQueue>
-      </QueueRow>
-    </QueueWrapper>
-  );
+export function HistoryQueue() {
+	// ═══ SETUP ═══
+	const navigate = useNavigate();
+	const { requestId } = useParams();
+	const shopId = useAppSelector((state) => state.shop.id);
+
+	// ═══ RETURN ═══
+	return (
+		<QueueWrapper data-testid="history-queue">
+			<QueueRow data-testid="history-queue-row">
+				<AddBackToQueue data-testid="history-queue-re-add" onClick={() => navigate(`/shop/${shopId}/history/readd/${requestId}`)}>
+					{text.historyQueue.reAdd}
+				</AddBackToQueue>
+			</QueueRow>
+		</QueueWrapper>
+	);
 }
 ```
 
@@ -88,16 +92,19 @@ Components read route params with `useParams`, but data should already be in the
 
 ```typescript
 export function ProductDetail() {
-  const { productId } = useParams();
-  const product = useAppSelector((state) => state.products.byId[productId!]);
+	// ═══ SETUP ═══
+	const { productId } = useParams();
+	const product = useAppSelector((state) => state.products.byId[productId!]);
 
-  if (!product) return <ProductDetailSkeleton />;
+	// ═══ EARLY EXIT ═══
+	if (!product) return <ProductDetailSkeleton />;
 
-  return (
-    <ProductDetailWrapper>
-      <ProductTitle>{product.name}</ProductTitle>
-    </ProductDetailWrapper>
-  );
+	// ═══ RETURN ═══
+	return (
+		<ProductDetailWrapper data-testid="product-detail">
+			<ProductTitle data-testid="product-detail-title">{product.name}</ProductTitle>
+		</ProductDetailWrapper>
+	);
 }
 ```
 

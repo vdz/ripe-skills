@@ -13,9 +13,9 @@ Client state is only for things the server doesn't know yet: pending UI, optimis
 2. **`useActionState`** for form result and pending state of a Server Action.
 3. **`useOptimistic`** for instant feedback on a write (for example, marking a task done).
 4. **Local `useState`/`useReducer`** inside one client island.
-5. **A store (Redux Toolkit or Zustand)** only for client-only state shared across islands, such as a flow engine. Create it **per request** inside a `'use client'` provider (`useRef(makeStore())`). Never use a module-level singleton.
+5. **A store (Redux Toolkit or Zustand)** only for client-only state shared across islands, such as a flow engine. Create it **per request** inside a `'use client'` provider (`useRef(makeStore())`). Do not use a module-level singleton: on the server it would be shared across requests.
 
 ## Rules
 
 - Never copy server rows into a store. Read them in a Server Component and pass them down as props.
-- Branch business logic in reducers the Ripe way: pure, tested, with exhaustive switches.
+- Business logic lives in listeners, as in `building-ripe-store`. A reducer only stores: it assigns, plus mechanical care-taking such as one update applied in several places or a cascade delete. Use exhaustive switches where a union is handled.

@@ -16,9 +16,7 @@
 
 ## The Payload-as-Interface Rule
 
-**Every action that carries data MUST have a payload `interface` with named fields, defined in the branch's `types.ts`.**
-
-This is non-negotiable — even for single-value payloads:
+**Every action that carries data has a payload `interface` with named fields, defined in the branch's `types.ts`, even for a single value.**
 
 ```typescript
 // ❌ WRONG — bare type alias, inline primitive
@@ -43,7 +41,7 @@ dispatch(setRanResult({ ranCode: "RAN-12345" }));
 
 ### The hard line
 
-If an action carries data, it has an interface in `types.ts`. **No `type X = string`. No `createAction<string>(...)`. No exceptions.**
+If an action carries data, it has an interface in `types.ts`. A data-bearing action never takes a bare primitive (`type X = string`, `createAction<string>`): the interface is what makes the call site readable and the second field cheap to add.
 
 If an action carries no data (e.g., `appReady`, `clearCart`), use plain `createAction('feature/event')` — no payload type needed.
 
@@ -69,9 +67,11 @@ dispatch(saveSettings({ settings }));
 // listener reads: const original = getState().settings.committed;
 
 // ❌ Wrong — child passes full entity to dispatch
-<DemoCard demo={demo}
-          active={currentShorthand === demo.shorthand}
-          onClick={() => dispatch(selectDemo({ demo }))} />
+<DemoCard
+	demo={demo}
+	active={currentShorthand === demo.shorthand}
+	onClick={() => dispatch(selectDemo({ demo }))}
+/>
 
 // ✅ Correct — child takes ID, dispatches ID, derives "active" via selector
 <DemoCard shorthand={shorthand} />
