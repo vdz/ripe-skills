@@ -1,0 +1,175 @@
+README.md
+  c7921b5e317b6af7 149,152,159,164,170-171,174-193,196,212,219-235
+
+skills/building-ripe-components/SKILL.md
+  c7921b5e317b6af7 107,111,119,131,145,266,414,453,459,500,522
+
+skills/building-ripe-components/patterns.md
+  c7921b5e317b6af7 23,27,31,33-35,44,48,52,54-56,65-83,94-106,127,130,132-135,137-138,143,146
+
+skills/building-ripe-components/styled.md
+  c7921b5e317b6af7 291,296-301
+
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 12,96,98,100-103,105,130,132
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 38,177,275
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 46,143,153,211,236,240-242,244,246
+
+skills/building-ripe-flows/flow-state-model.md
+  c7921b5e317b6af7 25,40,56-57,68,75,103,128
+
+skills/building-ripe-flows/flow-tests.md
+  c7921b5e317b6af7 64
+
+skills/building-ripe-flows/gates-and-preflight.md
+  c7921b5e317b6af7 3
+
+skills/building-ripe-flows/renovating-a-flow.md
+  c7921b5e317b6af7 19,31,40,47,54,65,77,83,91-92
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 47,49,132,149,153,205
+
+skills/building-ripe-routing/hydration.md
+  c7921b5e317b6af7 22,24-34
+
+skills/building-ripe-routing/navigation.md
+  c7921b5e317b6af7 70-71,73-87,95-107
+
+skills/building-ripe-routing/setup.md
+  c7921b5e317b6af7 27,37-39,55-56,69-70,74-107,117,119,124-138,151,155,174,178-180
+
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 10,33,88,115
+
+skills/building-ripe-store/action-payloads.md
+  c7921b5e317b6af7 19,44,70-74
+
+skills/building-ripe-store/api.md
+  c7921b5e317b6af7 242-243
+
+skills/building-ripe-store/creating-a-branch.md
+  c7921b5e317b6af7 23,61,131,231,240,247-248,256,300,305
+
+skills/building-ripe-store/listeners.md
+  c7921b5e317b6af7 74,76,79-81,86,96
+
+skills/building-ripe-store/selectors.md
+  c7921b5e317b6af7 96
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 25,291
+
+skills/building-ripe-tests/SKILL.md
+  c7921b5e317b6af7 10,41,95-99,108,157-160,221,223,259,286
+
+skills/building-ripe-tests/component-tests.md
+  c7921b5e317b6af7 141,147-148
+
+skills/building-ripe-tests/listener-tests.md
+  c7921b5e317b6af7 30-31,34,45,48,52,193,195-196,201,274-275,279,282-284,288,329
+
+skills/ripe-audit/SKILL.md
+  c7921b5e317b6af7 26,32,38
+
+skills/ripe-audit/checklists/clean-code.md
+  c7921b5e317b6af7 50,52,65,67
+
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 120,166
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 11,23,49,107,141
+
+skills/ripe-audit/checklists/organisation.md
+  c7921b5e317b6af7 111
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 14-15,17-20,236
+
+skills/ripe-audit/grading.md
+  c7921b5e317b6af7 10,14,38
+
+skills/ripe-audit/report-template.html
+  c7921b5e317b6af7 15-16
+
+skills/ripe-audit/runner.md
+  c7921b5e317b6af7 22-27
+
+skills/ripe-init/SKILL.md
+  c7921b5e317b6af7 13,31,39,50-58,99
+
+skills/ripe-init/app-templates.md
+  c7921b5e317b6af7 10-11,20,26-31,49-63,71-72,77-79,104-105,123-130,149
+
+skills/ripe-init/assets-templates.md
+  c7921b5e317b6af7 1-231
+
+skills/ripe-init/claude-md-template.md
+  c7921b5e317b6af7 31,42-43,53-54,70-71,73,75-76,79-83,88,91-96,107-108,113
+
+skills/ripe-init/config-templates.md
+  c7921b5e317b6af7 30-33,37,98-101,103,109-120,136-146
+
+skills/ripe-init/monitoring-templates.md
+  c7921b5e317b6af7 34-38,45-47,53-54,61-73,78-80,99-111,140-141,146,151,156-160,166-170,188,192-241,258-259,261-262,264-265,294-300,321-329,338,346-347,349,351-352
+
+skills/ripe-init/store-templates.md
+  c7921b5e317b6af7 21-24,41-42,49-50,58-59,64-68,73-78,141-145,153-161,173,195-196,206-211,241,248-250,275-280,312-314,318-328,340-341,345-346,371,375-377
+
+skills/ripe-next-client-state/SKILL.md
+  c7921b5e317b6af7 16,21
+
+skills/ripe-next-components/SKILL.md
+  c7921b5e317b6af7 30
+
+skills/ripe-next-data/SKILL.md
+  c7921b5e317b6af7 17-20,33-36
+
+skills/ripe-next-init/SKILL.md
+  c7921b5e317b6af7 8,12,15,31
+
+skills/ripe-next-routing/SKILL.md
+  c7921b5e317b6af7 18-21
+
+skills/ripe-next-tests/SKILL.md
+  c7921b5e317b6af7 24,26
+
+skills/ripe-overview/SKILL.md
+  c7921b5e317b6af7 22,26,32-33,37,41,107-118,131,134,143-144,148
+
+skills/ripe-overview/report-template.html
+  c7921b5e317b6af7 14,16,18
+
+skills/ripe-overview/writing-style.md
+  c7921b5e317b6af7 3,7,9,11-13,18,48,50,52,56,63,65,67,75,90,92,94,96
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "7f824a8a3aa808a8066e7d1b4b4a6f3637ab0ce9",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 992,
+      "total_deletions": 759,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
