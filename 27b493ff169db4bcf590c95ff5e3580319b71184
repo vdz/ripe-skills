@@ -1,0 +1,73 @@
+skills/building-ripe-components/SKILL.md
+  c7921b5e317b6af7 46-47,160,164,244-245,250,258,260,295-296,298,311,327,332,341-342,369,371,424,426-427,429,433-434,446,463,466,510
+
+skills/building-ripe-components/patterns.md
+  c7921b5e317b6af7 33-36,55-56,76,80,133-134,136-137,139,171,216,219,232-233,235-236
+
+skills/building-ripe-components/styled.md
+  c7921b5e317b6af7 26-28,36-38,44,46-54,58-59,61-63,154,157,171,177,183,198,218,220,244,247,285-287,290-292,295-296
+
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 102-103,166
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 234
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 28-29,31-42,48,73,91-92,105-111,116-129,139,155,173,186,203-209,225,235-236,238,242,254,258-272,277
+
+skills/building-ripe-flows/flow-state-model.md
+  c7921b5e317b6af7 54,56-58,63,68,72,75,88,98,106
+
+skills/building-ripe-flows/flow-tests.md
+  c7921b5e317b6af7 64,71,73-74,76,83,168
+
+skills/building-ripe-flows/gates-and-preflight.md
+  c7921b5e317b6af7 3,13,30,32,34,37,41,43,46-49,51,53-114,130,132-133,135,137,148,167
+
+skills/building-ripe-flows/renovating-a-flow.md
+  c7921b5e317b6af7 19,25,69,83-99,105
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 20,60,132,135,137,139-142,144,149,151,153-169,188-192,201,220-237,289,291,296,298,300
+
+skills/building-ripe-routing/navigation.md
+  c7921b5e317b6af7 80-82,84-86,105
+
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 43,91
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 90
+
+skills/ripe-audit/checklists/organisation.md
+  c7921b5e317b6af7 88,94,96-97
+
+skills/ripe-init/claude-md-template.md
+  c7921b5e317b6af7 46
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "b533cd6232e9227480ee18c519e4f1eedc9a95b9",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 358,
+      "total_deletions": 216,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
