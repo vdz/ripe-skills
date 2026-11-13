@@ -1,0 +1,31 @@
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 171,173-177
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 309
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "27b493ff169db4bcf590c95ff5e3580319b71184",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 7,
+      "total_deletions": 3,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
