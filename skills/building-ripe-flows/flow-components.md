@@ -168,9 +168,13 @@ Passing `step` is what makes one component journey-portable: the camera check re
 
 Therefore **"start" work — fire a probe, dispatch a test-start — must run on the `false → true` activation, never in a bare mount effect.**
 
-**Preferred: put start work in the engine's entry listener**, not the component. The brain's `isAnyOf(flowStart, flowSetCurrent)` listener holds no latch, so it is idempotent and re-entrant by construction — it just overwrites the step's data. This is the approach this skill teaches (see [the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)). Prefer it.
+**Start work belongs in the entry listener.** The brain's `isAnyOf(flowStart, flowSetCurrent)` listener holds no latch, so it is idempotent and re-entrant by construction: it overwrites the step's data. A component stays dumb: it renders state and dispatches what happened. See [the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry).
 
-**If you must latch start work in a component** (`[contract-only]`, a start-latch hook): the latch must **re-arm on deactivation** — in the `[active]` effect's cleanup — not on unmount.
+**The one exception: a check that cannot begin until its element is on screen.** Some browser APIs work only against a rendered element: a camera preview needs its `<video>`, a touch or drawing check needs its surface, a measurement needs a laid-out node. A listener has no element to hand them, so the component starts the work when the step activates. The check decides this, not convenience. The test is whether the check can run with nothing rendered: if it can (a network probe, a storage read, a permission query), it starts in the entry listener; only if it cannot does the component start it.
+
+When the exception applies, the component takes on the start and nothing else. It binds the API to its element and dispatches what happened as named actions (`cameraPreviewStarted`, `cameraPreviewFailed`); the listener records the result, decides and advances exactly as it does for any other step. The component never reads a result to choose what comes next.
+
+The start uses a latch (`[contract-only]`, a start-latch hook), and the latch must **re-arm on deactivation**, in the `[active]` effect's cleanup, not on unmount.
 
 ```typescript
 // [contract-only] the shape — re-arm on the active→inactive edge, not on unmount

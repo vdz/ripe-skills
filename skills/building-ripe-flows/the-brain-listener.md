@@ -306,7 +306,7 @@ Put the guard on the *projection* and you drop legitimate late results; omit it 
 - `flowStart` → replay the whole flow (reset to `steps[0]`, clear `data`).
 - `flowSetCurrent({ step })` → re-enter one step (re-commit `currentStep`).
 
-Both re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`. **That re-firing is the retry.** The correctness of every replay/rerun depends entirely on those entry effects being idempotent — the listener form is idempotent by construction (it holds no latch; it overwrites `data[step]`). The *component-latch* form of start-on-activation is subtler and has a headline bug; that lives in [flow-components.md → mount-once / start-on-activation](flow-components.md#mount-once--start-on-activation), because it's a component-lifecycle concern. Prefer the listener form.
+Both re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`. **That re-firing is the retry.** The correctness of every replay/rerun depends entirely on those entry effects being idempotent — the listener form is idempotent by construction (it holds no latch; it overwrites `data[step]`). The *component-latch* form of start-on-activation is for one case only, a check that cannot begin until its element is rendered; it is subtler and has a headline bug. Both live in [flow-components.md → mount-once / start-on-activation](flow-components.md#mount-once--start-on-activation), because it's a component-lifecycle concern.
 
 ## Common Mistakes
 
