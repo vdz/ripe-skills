@@ -17,7 +17,7 @@
 - Retry is re-entry
 - Sub-flow resume on the child's `flowDone`
 - Conclude and cancel
-- The inert-vs-disruptive guard rule `[contract-only]`
+- The inert-vs-disruptive guard rule
 - Re-entry is replay — the contract
 - Common mistakes
 
@@ -57,7 +57,7 @@ Two kinds of listener guard *differently* — pasting `isMine` there is a bug:
 | 5 | retry | a feature action (`rescan`) | re-dispatch `flowSetCurrent` to re-fire the entry probe |
 | 6 | sub-flow resume | `isAnyOf(flowDone)` filtered to the child | read the child's result, advance the parent |
 | 7 | conclude | `isAnyOf(flowStart, flowSetCurrent)` on the terminal step | dispatch the R2 conclusion + `flowDone` |
-| 8 | interaction | a domain-named tap (`backgroundContinueRequested`) | guard the step, settle what the tap cut short, then `flowNext` — Trigger A′ below |
+| 8 | interaction | a domain-named tap (`updateSkipRequested`) | guard the step, settle what the tap cut short, then `flowNext` — Trigger A′ below |
 
 Plus a cancel listener when the flow owns a child (below). Not every flow needs all eight; a plain linear wizard is just #1 + a linear #2.
 
@@ -129,28 +129,44 @@ The mechanism is always `flowSetCurrent`. The **trigger** is a feature choice.
 },
 ```
 
-**Trigger A′ — a named interaction, turned into `flowNext` by a step-guarded listener.** When a tap has more to say than "next" — it cuts running work short, it must record why, or its destination depends on verdicts the brain owns — the button does not dispatch `flowNext` and never names a step. It dispatches a domain action named for what the customer did, and a listener owns the consequences. `[contract-only]` The shape below comes from the MCE trade-in's assessment listener; `isOnStep`, `selectCheck`, `checkConcluded` and `BACKGROUND_CHECKS` are that app's names, not engine API. The action carries no `flowId`, so the usual `isMine(action.payload.flowId)` guard has nothing to read; the listener guards on the flow's `currentStep` instead:
+**Trigger A′ — a named interaction, turned into `flowNext` by a step-guarded listener.** When a tap has more to say than "next" — it cuts running work short, it must record why, or its destination depends on verdicts the brain owns — the button does not dispatch `flowNext` and never names a step. It dispatches a domain action named for what the customer did, and a listener owns the consequences. On the `update` step, "Skip" while the firmware check is still running is such a tap. The action carries no `flowId`, so the usual `isMine(action.payload.flowId)` guard has nothing to read; the listener guards on the flow's `currentStep` instead:
 
 ```typescript
-// The button: dispatch(backgroundContinueRequested()) — no flowId, no step, no opinion.
+// The button: dispatch(updateSkipRequested()) — no flowId, no step, no opinion.
 {
-	actionCreator: backgroundContinueRequested,
+	actionCreator: updateSkipRequested,
 	effect: (_action, api) => {
-		if (!isOnStep(api, STEP.background)) return;   // a tap that outlived its step is stale
-		for (const id of BACKGROUND_CHECKS) {           // settle what the tap cuts short
-			if (selectCheck(api.getState(), id)?.status !== "running") continue;
-			api.dispatch(checkConcluded({ id, verdict: "aborted", payload: { reason: "customerContinued" } }));
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (flow?.currentStep !== STEP.update) return;   // a tap that outlived its step is stale
+		if (flow.data.update?.checking) {                 // settle what the tap cuts short, and say why
+			api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.update, patch: { checking: false, skipped: 'customerSkipped' } }));
 		}
-		api.dispatch(flowNext({ flowId: FLOW_ID }));    // the routing brain (Trigger A) decides where
+		api.dispatch(flowNext({ flowId: FLOW_ID }));      // the routing brain (Trigger A) decides where
 	},
 },
 ```
 
-The routing brain still decides — a failed check lands on the offer review, a clean run on the voucher — because the interaction listener only ever asks with `flowNext`. A button that dispatched `flowSetCurrent(voucher)` itself would skip the offer review: the component would hold a routing opinion the brain owns. Name the interaction (`<step><Verb>Requested`), guard the step, settle, then `flowNext`. A plain linear "Next" with nothing to settle may still use `next()` from `useFlowStep` — that is Trigger A as written.
+The routing brain still decides — `afterSubsystem` picks what follows `update` for a full or a focused run — because the interaction listener only ever asks with `flowNext`. A button that dispatched `flowSetCurrent({ step: 'summary' })` itself would bake today's order into the view: the component would hold a routing opinion the brain owns. When the abandoned `checkFirmware` call resolves later, the entry listener's post-await re-check ([async intake on entry](#async-intake-on-entry)) keeps it from advancing a second time. Name the interaction (`<step><Verb>Requested`), guard the step, settle, then `flowNext`. A plain linear "Next" with nothing to settle may still use `next()` from `useFlowStep` — that is Trigger A as written.
 
-**Trigger B — a domain event.** `[contract-only]` In `@mcesystems/dtl`, the diagnostics brain does *not* use `flowNext`; a step advances on its own domain action `testDone`, and the brain computes `nextStep(flow)` and commits `flowSetCurrent` (or `flowDone` at the end). The trigger is "the test concluded", not "the user clicked next" — but the mechanism is identical. The brain couples to the step through its *events*, never by reading the verdict back out of state.
+**Trigger B — a domain event.** A step can advance on its own domain action instead of `flowNext` — a test's `testDone`, or here the `update` step's `firmwareUpdated`, dispatched when the install finishes. The brain computes the next step and commits `flowSetCurrent` (or `flowDone` at the end). The trigger is "the work concluded", not "the user clicked next" — but the mechanism is identical:
 
-> **`[contract-only]` engine-level default advance — legitimate, but keep it this small.** Production `@mcesystems/dtl` adds an engine-level `flows.listener.ts` that maps `flowNext` → linear advance (`indexOf + 1` → `flowSetCurrent`, else `flowDone`) for *every* flow, so trivially linear flows and gates need no brain at all; VFUK generalizes the same idea into composable brain factories (`makeLinearBrain`/`makeGotoListener`). The engine this skill teaches ships no listener. A linear-advance listener no feature calls is dead code, and a `flows.brain.ts` beside the engine is a second decision file (`FLOWS-M-GENERATED-FLOWS`). **Where advance logic lives is the engineer's call — the engine default is enough only for very simple cases; otherwise the feature's listeners dictate movement.** Whichever a project has, the engine listener must stay this simple — it maps one intent to the sole writer and decides nothing else; resist growing it into the driver.
+```typescript
+{
+	actionCreator: firmwareUpdated,
+	effect: (_action, api) => {
+		// inert: record the outcome even if the customer has already moved on
+		api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.update, patch: { updated: true } }));
+		// disruptive: only the current step of an active flow may move the cursor
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (flow?.status !== 'active' || flow.currentStep !== STEP.update) return;
+		api.dispatch(flowSetCurrent({ flowId: FLOW_ID, step: afterSubsystem(STEP.update, flow.data.triage) }));
+	},
+},
+```
+
+The brain couples to the step through its *events*, never by reading the verdict back out of state: it advances because `firmwareUpdated` fired, not because it found `updated: true` in the data bag.
+
+> **`[contract-only]` engine-level default advance — legitimate, but keep it this small.** An engine may add an engine-level `flows.listener.ts` that maps `flowNext` → linear advance (`indexOf + 1` → `flowSetCurrent`, else `flowDone`) for *every* flow, so trivially linear flows and gates need no brain at all. The engine this skill teaches ships no listener. A linear-advance listener no feature calls is dead code, and a `flows.brain.ts` beside the engine is a second decision file (`FLOWS-M-GENERATED-FLOWS`). **Where advance logic lives is the engineer's call — the engine default is enough only for very simple cases; otherwise the feature's listeners dictate movement.** Whichever a project has, the engine listener must stay this simple — it maps one intent to the sole writer and decides nothing else; resist growing it into the driver.
 
 ## Async Intake on Entry
 
@@ -169,8 +185,11 @@ A step that must fetch/probe when entered does it in a **listener**, not a compo
 		} else if (step === 'update') {
 			api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { checking: true } }));
 			const { current } = await checkFirmware();
-			api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { checking: false, current } }));
-			if (current) api.dispatch(flowNext({ flowId: FLOW_ID })); // already current → skip
+			api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { checking: false, current } })); // inert: always record
+			const after = selectFlow(api.getState(), FLOW_ID);                                         // re-check after the await
+			if (current && after?.status === 'active' && after.currentStep === step) {
+				api.dispatch(flowNext({ flowId: FLOW_ID }));                                            // already current → skip
+			}
 		}
 	},
 },
@@ -179,7 +198,7 @@ A step that must fetch/probe when entered does it in a **listener**, not a compo
 - **The probe lives in the branch's `api/`** (`store/troubleshoot/api/scanConnectivity.ts`) and is `vi.mock`-ed in tests. It is I/O, so it is an api function called from the listener — see [building-ripe-store → api.md](../building-ripe-store/api.md). A deep implementation behind it (a bridge, a codec) sits in `lib/modules/`.
 - **The component renders a loading screen off `data.scanning` / `data.checking`** — it never awaits.
 - **The entry listener may auto-advance** (the `update` step dispatches `flowNext` when firmware is already current). That's a decision, so it's fine in the brain.
-- **Real async listeners must re-check flow state after every `await`.** `[contract-only]` In VFUK, the battery listener re-checks "status still active? still the current step? verdict not already recorded?" after each await and holds a synchronous in-flight lock, because the recorded-verdict guard alone leaves a pre-await double-dispatch window. For simple probes like the above, re-checking on the next entry is enough; for anything that concludes or advances after an await, add the post-await re-check.
+- **Real async listeners must re-check flow state after every `await`.** The `update` case advances after an await, so it re-reads the flow first: by the time `checkFirmware` resolves, the customer may have skipped, gone back or cancelled, and an unchecked `flowNext` would move them off whatever step they are on now. The `setStepData` before the re-check stays unguarded — see [the inert-vs-disruptive guard rule](#the-inert-vs-disruptive-guard-rule). The `connectivity` case only records, so re-checking on the next entry is enough. `[contract-only]` A listener that can be dispatched twice before its first await resolves also holds a synchronous in-flight lock and re-checks "result not already recorded?" after each await, because a recorded-result guard alone leaves a pre-await double-dispatch window.
 
 ## Retry Is Re-entry
 
@@ -198,7 +217,24 @@ There is no retry action. To re-run a step's start work, **re-enter the step** �
 },
 ```
 
-Re-dispatching `flowSetCurrent({ step: currentStep })` re-commits the same step, re-firing the `isAnyOf(flowStart, flowSetCurrent)` entry listener, which re-runs the probe and overwrites the step's data. This only works because the entry listener is **idempotent** — it holds no latch, it just overwrites `data[step]`. `[contract-only]` VFUK/DTL package both retry shapes as one brain-composed `rerun` action carrying no reducer logic: `rerun` with a step id → `flowSetCurrent` (re-enter one); `rerun` without → `flowStart` (replay all). See [re-entry is replay](#re-entry-is-replay--the-contract) below.
+Re-dispatching `flowSetCurrent({ step: currentStep })` re-commits the same step, re-firing the `isAnyOf(flowStart, flowSetCurrent)` entry listener, which re-runs the probe and overwrites the step's data. This only works because the entry listener is **idempotent** — it holds no latch, it just overwrites `data[step]`.
+
+Both retry shapes can be packaged as one feature action, `rerun`, that the brain composes from engine actions — no reducer handles it: with a step id it re-enters that step, without one it replays the whole flow. Like `rescan`, it carries no `flowId`, so it names the flow by its known id:
+
+```typescript
+// rerun({ step: 'storage' }) re-enters one step; rerun({}) replays the whole flow
+{
+	actionCreator: rerun,
+	effect: (action, api) => {
+		if (!rerun.match(action)) return;
+		const { step } = action.payload;
+		if (step) api.dispatch(flowSetCurrent({ flowId: FLOW_ID, step }));
+		else api.dispatch(flowStart({ flowId: FLOW_ID }));
+	},
+},
+```
+
+See [re-entry is replay](#re-entry-is-replay--the-contract) below.
 
 ## Sub-flow Resume on the Child's `flowDone`
 
@@ -250,26 +286,18 @@ The child needs no R2 — its result lives in its own R1 step data (`child.data.
 },
 ```
 
-## The Inert-vs-Disruptive Guard Rule `[contract-only]`
+## The Inert-vs-Disruptive Guard Rule
 
-*This is the single most important correctness rule in a brain that both writes step data and moves the cursor. Proven in `@mcesystems/dtl`'s diagnostics brain.*
+*This is the single most important correctness rule in a brain that both writes step data and moves the cursor.*
 
 Split every dispatch the brain makes into two kinds and guard them differently:
 
 - **Inert writes** — `setStepData`. Step-scoped, they never move the cursor. **Always apply; no current-step guard.** A late/background/out-of-order result must still record its own step's data.
-- **Disruptive moves** — `flowSetCurrent` / `flowDone`. They move the cursor. **Guard them** with `testId === currentStep && status === 'active'`, so a stale or background conclusion cannot phantom-advance the journey.
+- **Disruptive moves** — `flowSetCurrent` / `flowDone`. They move the cursor. **Guard them** with `step === currentStep && status === 'active'`, so a stale or background conclusion cannot phantom-advance the journey.
 
-```typescript
-// projection (inert) — no guard: record the outcome even for a background/late step
-api.dispatch(setStepData({ flowId, step: testId, patch: { status, verdict } }));
+The [Trigger B](#the-linear-default-and-the-two-ways-to-advance) `firmwareUpdated` listener is the rule in code: the `setStepData` runs first and unconditionally, the `flowSetCurrent` only behind the guard. The `update` case of [async intake on entry](#async-intake-on-entry) splits the same way after its await: it always records, and re-checks before it asks to advance.
 
-// advance (disruptive) — guard: only the current step of an active flow may move the cursor
-if (testId === currentStep && status === 'active') {
-	api.dispatch(flowSetCurrent({ flowId, step: nextStep(flow)! }));
-}
-```
-
-Put the guard on the *projection* and you drop legitimate late results; omit it on the *advance* and a stale `testDone` phantom-advances. The asymmetry is the rule: guard the cursor move only.
+Put the guard on the *projection* and you drop legitimate late results; omit it on the *advance* and a stale event phantom-advances. The asymmetry is the rule: guard the cursor move only.
 
 ## Re-entry Is Replay — the Contract
 

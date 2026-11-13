@@ -87,7 +87,7 @@ rg -n '(nextStep|stepIndex|steps\[)' src/components
 
 ## FLOWS-M-INTERACTION-AS-INTENT — A tap with consequences dispatched as a bare `flowNext`
 
-**Rule source:** building-ripe-flows/the-brain-listener.md → Trigger A′: when a tap cuts running work short, must record why, or lands somewhere the brain has to weigh, the button dispatches a domain action named for the interaction (`backgroundContinueRequested`, `voucherNextStepsRequested`); a step-guarded listener settles state and dispatches `flowNext`. A bare `flowNext` from such a button leaves the settling to the component, or to nobody.
+**Rule source:** building-ripe-flows/the-brain-listener.md → Trigger A′: when a tap cuts running work short, must record why, or lands somewhere the brain has to weigh, the button dispatches a domain action named for the interaction (`updateSkipRequested`); a step-guarded listener settles state and dispatches `flowNext`. A bare `flowNext` from such a button leaves the settling to the component, or to nobody.
 **Severity:** M — routing still happens in the brain; what is misplaced is the settling and the vocabulary.
 **Heuristics:**
 ```

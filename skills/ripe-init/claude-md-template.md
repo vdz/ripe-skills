@@ -43,7 +43,7 @@ This project follows **The Ripe Method** — a strict separation of concerns:
 import { fill, text } from "@/assets/locales";
 
 // Local aliases — from component's own styled file
-import { Header, Title, Content, Actions } from "./ComponentName.styled";
+import { ComponentNameHeader, ComponentNameTitle, ComponentNameContent, ComponentNameActions } from "./ComponentName.styled";
 ```
 
 ## Key Files

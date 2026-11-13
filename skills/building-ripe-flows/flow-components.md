@@ -25,25 +25,27 @@ This file is the flow-specific layer over [building-ripe-components](../building
 `<FlowHost flowId>` is a thin, status-aware wrapper that renders its step children. The journey *file* lists every step as a named component, each told which step it is — that JSX IS the flow's composition (code-composition-over-config, ADR-0001). There is no separate flow-config file, and no `Record<StepId, () => ReactElement>` registry the host indexes into: a registry is a config table in disguise, and the audit flags it (`COMPONENT-M-RENDER-REGISTRY`).
 
 ```typescript
-// src/components/AssessmentJourney/AssessmentJourney.tsx (MCE trade-in)
-export function AssessmentJourney() {
+// src/components/Troubleshoot/Troubleshoot.tsx
+export function Troubleshoot() {
 	return (
-		<FlowHost flowId={ASSESSMENT_FLOW_ID}>
-			<LandingStep flowId={ASSESSMENT_FLOW_ID} step={STEP.landing} />
-			<PermissionsStep flowId={ASSESSMENT_FLOW_ID} step={STEP.permissions} />
-			<DtlTestStep flowId={ASSESSMENT_FLOW_ID} step={STEP.touchscreen}>
-				<Touchscreen flowId={ASSESSMENT_FLOW_ID} step={STEP.touchscreen} />
-			</DtlTestStep>
-			<DtlTestStep flowId={ASSESSMENT_FLOW_ID} step={STEP.buttons}>
-				<PhysicalButtons flowId={ASSESSMENT_FLOW_ID} step={STEP.buttons} />
-			</DtlTestStep>
-			{/* … cameraBack, cameraFront, condition, damage, background, offerReview, voucher */}
+		<FlowHost flowId={TROUBLESHOOT_FLOW_ID}>
+			<ProgressHeader flowId={TROUBLESHOOT_FLOW_ID} />
+			<TriageStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.triage} />
+			<BatteryStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.battery} />
+			<CheckStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.connectivity}>
+				<WifiScan flowId={TROUBLESHOOT_FLOW_ID} step={STEP.connectivity} />
+			</CheckStep>
+			<StorageStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.storage} />
+			<CheckStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.update}>
+				<FirmwareCheck flowId={TROUBLESHOOT_FLOW_ID} step={STEP.update} />
+			</CheckStep>
+			<SummaryStep flowId={TROUBLESHOOT_FLOW_ID} step={STEP.summary} />
 		</FlowHost>
 	);
 }
 ```
 
-A step that stages a library screen — an explainer beat, then the check — is a **host that takes its screen as `children`** (`DtlTestStep`) and renders it bare once the step is live. A host that draws its own frame over the screen it wraps is a finding (`COMPONENT-M-RENDER-REGISTRY`).
+A step that stages a library screen — an explainer beat, then the check — is a **host that takes its screen as `children`** (`CheckStep`) and renders it bare once the step is live. A host that draws its own frame over the screen it wraps is a finding (`COMPONENT-M-RENDER-REGISTRY`).
 
 `FlowHost` itself is trivial — it surfaces the flow's status as a `data-status` attribute so the styled wrapper (and a test) can read it, and renders its children:
 
@@ -68,7 +70,7 @@ export const FlowHostWrapper = styled.div`
 `;
 ```
 
-The trade-in wrapper styles nothing by status — the attribute is there for tests and for a host that wants to. When one does, the variant is an attribute selector, never an interpolation:
+This wrapper styles nothing by status — the attribute is there for tests and for a host that wants to. When one does, the variant is an attribute selector, never an interpolation:
 
 ```typescript
 &[data-status="completed"] { opacity: 0.6; }
@@ -86,6 +88,8 @@ Two rules define a step component:
 
 ```typescript
 // src/components/BatteryStep/BatteryStep.tsx
+import { BatteryStepWrapper, BatteryStepTitle, BatteryStepActions, BatteryStepButton } from './BatteryStep.styled';
+
 export function BatteryStep({ flowId, step }: StepViewProps) {
 	// ═══ SETUP ═══
 	const { isActive, data, setData } = useFlowStep(flowId, step);
@@ -98,15 +102,29 @@ export function BatteryStep({ flowId, step }: StepViewProps) {
 
 	// ═══ RETURN ═══ — the 'test' screen
 	return (
-		<StepPanel>
-			<StepTitle>{text.battery.title}</StepTitle>
-			<StepActions>
-				<StepButton data-intent="primary" onClick={() => setData({ ok: true })}>{text.battery.ok}</StepButton>
-				<StepButton data-intent="secondary" onClick={() => setData({ ok: false })}>{text.battery.failed}</StepButton>
-			</StepActions>
-		</StepPanel>
+		<BatteryStepWrapper data-testid="battery-step">
+			<BatteryStepTitle data-testid="battery-step-title">{text.battery.title}</BatteryStepTitle>
+			<BatteryStepActions data-testid="battery-step-actions">
+				<BatteryStepButton data-intent="primary" onClick={() => setData({ ok: true })}>{text.battery.ok}</BatteryStepButton>
+				<BatteryStepButton data-intent="secondary" onClick={() => setData({ ok: false })}>{text.battery.failed}</BatteryStepButton>
+			</BatteryStepActions>
+		</BatteryStepWrapper>
 	);
 }
+```
+
+```typescript
+// src/components/BatteryStep/BatteryStep.styled.tsx
+import styled from 'styled-components';
+
+export const BatteryStepWrapper = styled.section`display: grid; gap: var(--space-16);`;
+export const BatteryStepTitle = styled.h2`font-family: var(--font-body);`;
+export const BatteryStepActions = styled.div`display: flex; gap: var(--space-8);`;
+export const BatteryStepButton = styled.button`
+	background: var(--color-surface);
+	color: var(--color-ink);
+	&[data-intent="primary"] { background: var(--color-action); color: var(--color-on-action); }
+`;
 ```
 
 `batteryScreen(data)` is a pure util in `lib/utils/troubleshoot/` (see [creating-a-flow.md → Step 2](creating-a-flow.md#step-2-the-decision-utils--pure-functions-in-libutilsfeature)) — screen selection is a decision, so it stays out of the JSX and out of the store. Copy is `text.*` from the locale; the button variant is a `data-intent` attribute the styled file selects on (`&[data-intent="primary"]`), never a class string — see [building-ripe-components → styled.md](../building-ripe-components/styled.md#variants-are-data--attributes).
@@ -118,7 +136,7 @@ Every step component uses one of two hooks from the engine:
 - **`useFlow(flowId)`** — the nav view-model + drivers: `{ currentStep, status, stepIndex, total, isFirst, isLast, start, next, back, goTo, cancel }`. Used by the host, the progress header, and the summary. `goTo` is for the conductor's own controls (a progress header re-entering a visited step); a step component never calls it with a destination it picked.
 - **`useFlowStep(flowId, stepId)`** — step-scoped sugar with `flowId` and `stepId` baked in: `{ isActive, data, setData, next, back }`. `data`/`setData` use the *generic engine bag*; a feature flow with R2 reads its own branch/selectors instead of the generic `data`.
 
-`next`/`back` are for a plain linear step with nothing else to do. A button whose tap has consequences beyond moving — work to abort, a reason to record, a destination the brain must weigh — dispatches a domain-named interaction action instead (`backgroundContinueRequested`, `voucherNextStepsRequested`), and a step-guarded listener settles state and dispatches `flowNext` ([the-brain-listener.md → Trigger A′](the-brain-listener.md#the-linear-default-and-the-two-ways-to-advance)). A step component never names a destination: no `flowSetCurrent`, no `flowGoto` with a step it picked.
+`next`/`back` are for a plain linear step with nothing else to do. A button whose tap has consequences beyond moving — work to abort, a reason to record, a destination the brain must weigh — dispatches a domain-named interaction action instead (`updateSkipRequested`), and a step-guarded listener settles state and dispatches `flowNext` ([the-brain-listener.md → Trigger A′](the-brain-listener.md#the-linear-default-and-the-two-ways-to-advance)). A step component never names a destination: no `flowSetCurrent`, no `flowGoto` with a step it picked.
 
 ## StepViewProps and Portability
 
@@ -134,7 +152,7 @@ export interface StepViewProps {
 }
 
 // a host that stages a library screen takes it as children
-export interface DtlTestStepProps extends StepViewProps {
+export interface CheckStepProps extends StepViewProps {
 	/** The check's own screen, rendered bare once the step is live. */
 	children: ReactNode;
 }
@@ -152,7 +170,7 @@ Therefore **"start" work — fire a probe, dispatch a test-start — must run on
 
 **Preferred: put start work in the engine's entry listener**, not the component. The brain's `isAnyOf(flowStart, flowSetCurrent)` listener holds no latch, so it is idempotent and re-entrant by construction — it just overwrites the step's data. This is the approach this skill teaches (see [the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)). Prefer it.
 
-**If you must latch start work in a component** (`[contract-only]`, DTL's `useTestLifecycle`): the latch must **re-arm on deactivation** — in the `[active]` effect's cleanup — not on unmount.
+**If you must latch start work in a component** (`[contract-only]`, a start-latch hook): the latch must **re-arm on deactivation** — in the `[active]` effect's cleanup — not on unmount.
 
 ```typescript
 // [contract-only] the shape — re-arm on the active→inactive edge, not on unmount
@@ -165,7 +183,7 @@ useEffect(() => {
 }, [active]);
 ```
 
-> **The headline bug this prevents.** DTL's Storage step hung on "Reading…" after Rerun because its start-latch re-armed only in a `[]`-deps *unmount* cleanup — which never fires mid-journey, because the step stays mounted. The second activation never re-fired `onStart`. **This is invisible to isolated unit tests** (which DO unmount between cases); only an end-to-end re-entry test reproduces it. Keep re-entry coverage — it is the only guard on this contract (see [flow-tests.md](flow-tests.md)). Also: `useTestLifecycle` does not dedupe React StrictMode's double-invoke, so a side-effecting `onStart` must be idempotent or carry its own guard.
+> **The headline bug this prevents.** A storage step whose start-latch re-arms only in a `[]`-deps *unmount* cleanup hangs on "Reading…" after a rescan — that cleanup never fires mid-journey, because the step stays mounted, so the second activation never re-fires `onStart`. **This is invisible to isolated unit tests** (which DO unmount between cases); only an end-to-end re-entry test reproduces it. Keep re-entry coverage — it is the only guard on this contract (see [flow-tests.md](flow-tests.md)). Also: this latch does not dedupe React StrictMode's double-invoke, so a side-effecting `onStart` must be idempotent or carry its own guard.
 
 The rule in one line: **entry effects must be idempotent, because a step is re-entered while still mounted.**
 
@@ -182,13 +200,13 @@ export function ProgressHeader({ flowId }: ProgressHeaderProps) {
 	if (!currentStep) return null;
 	const label = progressLabel(status, stepIndex, total, currentStep);
 	return (
-		<Progress>
-			<ProgressLabel>{label}</ProgressLabel>
-			<ProgressActions>
-				<BackButton disabled={isFirst} onClick={() => back()}>{text.progress.back}</BackButton>
-				{status === 'active' && <CancelButton onClick={() => cancel()}>{text.progress.cancel}</CancelButton>}
-			</ProgressActions>
-		</Progress>
+		<ProgressHeaderWrapper data-testid="progress-header">
+			<ProgressHeaderLabel data-testid="progress-header-label">{label}</ProgressHeaderLabel>
+			<ProgressHeaderActions data-testid="progress-header-actions">
+				<ProgressHeaderBackButton disabled={isFirst} onClick={() => back()}>{text.progress.back}</ProgressHeaderBackButton>
+				{status === 'active' && <ProgressHeaderCancelButton onClick={() => cancel()}>{text.progress.cancel}</ProgressHeaderCancelButton>}
+			</ProgressHeaderActions>
+		</ProgressHeaderWrapper>
 	);
 }
 
@@ -204,7 +222,7 @@ The disabled state is the native `:disabled`, not a `className`; copy is `text.*
 
 2. **The per-journey host** listing the named steps (above).
 
-The header reads `status` for its label — never the presence of `currentStep`, because a completed flow still has one set (see the SKILL's gotcha). `[contract-only]` DTL's `ProgressHeader` also dispatches `rerun`, which composes `flowStart` (replay all) and `flowSetCurrent` (re-enter one) — no new engine action.
+The header reads `status` for its label — never the presence of `currentStep`, because a completed flow still has one set (see the SKILL's gotcha). A header can also offer a re-run control: it dispatches the feature's `rerun`, which the brain composes into `flowStart` (replay all) or `flowSetCurrent` (re-enter one) — no new engine action ([the-brain-listener.md → retry is re-entry](the-brain-listener.md#retry-is-re-entry)). `[contract-only]` How a generic, `flowId`-only header reaches a feature's own `rerun` action is not specified here.
 
 ## Sub-flows Are Plain Composition
 
@@ -214,14 +232,14 @@ A sub-flow is a second, independent, seeded flow — its own entry in `flows.red
 // src/components/Troubleshoot/StorageStep.tsx (excerpt)
 if (cleanupActive) {
 	return (
-		<StepPanel>
-			<StepTitle>Cleaning up storage</StepTitle>
+		<StorageStepWrapper data-testid="storage-step">
+			<StorageStepTitle data-testid="storage-step-title">{text.storage.cleaningTitle}</StorageStepTitle>
 			<FlowHost flowId="cleanup"><CleanupSteps flowId="cleanup" /></FlowHost>
-		</StepPanel>
+		</StorageStepWrapper>
 	);
 }
 // … the default screen offers "Clean up", which dispatches flowStart({ flowId: 'cleanup' }):
-<StepButton data-intent="primary" onClick={() => dispatch(flowStart({ flowId: 'cleanup' }))}>{text.storage.cleanUp}</StepButton>
+<StorageStepButton data-intent="primary" onClick={() => dispatch(flowStart({ flowId: 'cleanup' }))}>{text.storage.cleanUp}</StorageStepButton>
 ```
 
 - **Parent → child:** the parent step dispatches `flowStart({ flowId: 'cleanup' })` and renders `<FlowHost flowId="cleanup">` inline while the child is active (gated on `selectFlowStatus(state, 'cleanup') === 'active'`).
@@ -233,14 +251,27 @@ The child is just another flow rendered in a different place. It needs no R2 —
 
 ## Every Step Gets a URL — the URL Is a Projection `[contract-only]`
 
-*Proven in the VFUK trade-in. The default for any routed flow: every screen / step / logical location has its own URL.*
+*The default for any routed flow: every screen / step / logical location has its own URL. The format below is a worked example; the sync hook stays contract-only.*
 
 Three rules make per-step URLs safe:
 
-1. **One pure format constructs the URL from flow state.** A single `canonicalJourneyPath(flow)`-style function maps flow state to a hierarchical path — `/eligibility/<step-slug>`, `/eligibility/<step-slug>/info` for a step's sub-location, `/eligibility/result` when completed, `/eligibility/cancelled`. If there's a format for constructing a URL for a state, back/forward navigation is solvable mechanically.
-2. **The URL is a one-way *projection* of flow state — never a second source of truth.** A sync hook (VFUK: `useJourneyUrlSync`) pushes the canonical path when flow state changes (`push` for forward progress, `replace` for corrections). The routes themselves are cosmetic — every route renders the same journey component; *flow state, not the route match, decides which screen shows*.
+1. **One pure format constructs the URL from flow state.** A single pure function maps flow state to a hierarchical path — `/troubleshoot/<step>`, `/troubleshoot/<step>/info` for a step's sub-location, `/troubleshoot/result` when completed, `/troubleshoot/cancelled`. If there's a format for constructing a URL for a state, back/forward navigation is solvable mechanically.
+
+```typescript
+// src/lib/utils/troubleshoot/journeyPath.ts — the one format: flow state → URL
+import type { FlowInstance } from '@/store/flows/types';
+
+export const troubleshootPath = (flow: FlowInstance): string => {
+	if (flow.status === 'completed') return '/troubleshoot/result';   // read status, never currentStep, for "done"
+	if (flow.status === 'cancelled') return '/troubleshoot/cancelled';
+	if (!flow.currentStep) return '/troubleshoot';                    // idle: the route-start listener starts it
+	return `/troubleshoot/${flow.currentStep}`;
+};
+```
+
+2. **The URL is a one-way *projection* of flow state — never a second source of truth.** A small per-app sync hook pushes the canonical path when flow state changes (`push` for forward progress, `replace` for corrections). The routes themselves are cosmetic — every route renders the same journey component; *flow state, not the route match, decides which screen shows*.
 3. **Browser navigation becomes a flow intent.** `popstate` to an earlier step's URL dispatches exactly one `flowBack`; the brain resolves it like any other intent. The URL never writes `currentStep` directly — the projection loop stays one-way.
 
 Two hard-won implementation details worth copying: key back/forward freshness on `location.key`, not `useNavigationType()` (which reports a stale `POP` — a real logged bug), and hold a one-shot pending-intent latch so the projection effect doesn't re-assert the stale canonical path and fight the intent within the same commit.
 
-There is no generic reusable NavigationAdapter (ADR-0002); VFUK's sync hook is bespoke. Write the small hook per app; build the abstraction only when a second host shape forces it.
+There is no generic reusable NavigationAdapter (ADR-0002); the sync hook is bespoke. Write the small hook per app; build the abstraction only when a second host shape forces it.

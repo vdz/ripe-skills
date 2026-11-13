@@ -16,13 +16,13 @@
 - Async correctness under renovation pressure
 - Quick verification
 
-*The discipline on this page is proven by the VFUK trade-in renovation: an eligibility journey transcribed from its legacy `flows/eligibility` config.*
+*The examples on this page follow an eligibility journey transcribed from a legacy `flows/eligibility` config document.*
 
 ## What Renovation Is (and Isn't)
 
 Renovation is still *building a flow* — everything in [creating-a-flow.md](creating-a-flow.md) and the ADRs applies. The extra discipline is twofold:
 
-1. **The legacy config document is a research instrument, not a runtime dependency.** You transcribe its rules into code; the running app fetches no flow document (ADR-0005, config-divorced flow-in-code). In VFUK, every `flows/eligibility` reference left in source is a provenance *comment*, never a fetch.
+1. **The legacy config document is a research instrument, not a runtime dependency.** You transcribe its rules into code; the running app fetches no flow document (ADR-0005, config-divorced flow-in-code). Every `flows/eligibility` reference left in source is a provenance *comment*, never a fetch.
 2. **Stage 1 preserves observable behaviour exactly.** Product changes — however tempting — are Stage 2 and deferred. Stage 1's only promise is parity.
 
 ## The Stage-1 Loop
@@ -66,7 +66,7 @@ Related cascade rule: the advance walk records each gate-skip into its walk cont
 
 ## User-Skip vs Gate-Skip — Different Verdicts
 
-They have different downstream meaning; conflating them once let a skipped step count a walk eligible — a real logged bug. VFUK distinguishes **three** shapes:
+They have different downstream meaning; conflating them once let a skipped step count a walk eligible — a real logged bug. Keep **three** shapes apart:
 
 | Verdict shape | Meaning | Pricing | Outcome |
 |---|---|---|---|
@@ -80,13 +80,29 @@ The user-skip fold is deliberate (`foldTestVerdict`; product ruling: "the skip f
 
 Behaviour-preserving means legacy quirks are *kept*, not cleaned up, each with a comment citing the parity requirement:
 
-- **"Unknown test counts as pass."** VFUK's battery check bakes `passOnUnknown`: an absent/rejected reading normalizes to `health: unknown`, which is in the passing set (`withinRangeOrUnknown`, `UNKNOWN_BATTERY_STATS`). A hard *timeout* is still a fail; a *rejection* is Unknown → pass — that distinction is itself a recorded ruling.
+- **"Unknown test counts as pass."** A legacy battery check that bakes `passOnUnknown`: an absent/rejected reading normalizes to `health: unknown`, which is in the passing set. A hard *timeout* is still a fail; a *rejection* is Unknown → pass — that distinction is itself a recorded ruling, so the code keeps it and says why:
+
+```typescript
+// src/lib/utils/eligibility/battery.ts
+type BatteryHealth = 'good' | 'degraded' | 'unknown';
+type BatteryReading = { health: BatteryHealth } | 'absent' | 'rejected' | 'timeout';
+
+// PARITY (Stage 1): legacy passOnUnknown — an absent or rejected reading is Unknown, and Unknown passes.
+// A timeout is not Unknown; it fails. Do not "fix" either until Stage 2.
+const PASSING_HEALTH: readonly BatteryHealth[] = ['good', 'unknown'];
+
+export const batteryPasses = (reading: BatteryReading): boolean => {
+	if (reading === 'timeout') return false;
+	const health = reading === 'absent' || reading === 'rejected' ? 'unknown' : reading.health;
+	return PASSING_HEALTH.includes(health);
+};
+```
 - **Per-OS predicate gating** — steps gated by OS, not reordered.
 - **A skip that folds to a fail for pricing** (the table above).
 
 ## Async Correctness Under Renovation Pressure
 
-Renovated steps often front real probes (battery stats, OTAC, IMEI checks). Two patterns VFUK proves are load-bearing:
+Renovated steps often front real probes (battery stats, OTAC, IMEI checks). Two patterns are load-bearing:
 
 - **A synchronous in-flight lock + re-check-after-await triad.** The recorded-verdict guard alone leaves a pre-await double-dispatch window; hold a closure lock (`batteryCheckInFlight`), and after *every* `await` re-check: status still active? still the current step? verdict not already recorded? (the triad runs twice, after the probe and again after the success-animation hold.) The general rule is in [the-brain-listener.md → async intake](the-brain-listener.md#async-intake-on-entry).
 - **Distinguish "check failed" from "check negative".** An IMEI-blacklist *lookup error* records a retryable non-terminal reason; a *real* blacklist hit is terminal. Collapsing them turns an outage into a rejection.

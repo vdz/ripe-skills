@@ -85,16 +85,16 @@ find src -name '*.test.ts' -o -name '*.test.tsx' | rg -v '__tests__'
 
 ---
 
-## ORG-L-NAMING — Generic styled-component names
+## ORG-L-NAMING — Styled element not named `[Component][Role]`
 
 **Rule source:** building-ripe-components/styled.md → "Naming Conventions"
 **Severity:** L
 **Heuristics:**
 ```
-rg -n 'export const (Container|Wrapper|Header|Footer|Title|Button|Text|Row|Col|Icon|Modal)\s*=' src/components
+rg -n '^export const \w+' --glob '*.styled.tsx' src/components
 ```
-Flag generic names; the rule is `[Component][Role]` (e.g. `CartItemRow` not `Row`).
-**Fix template:** Rename to semantic `[Component][Role]` form.
+For each hit, compare the name with the file's component name: every export of `ProductCard.styled.tsx` starts with `ProductCard`. Flag any that does not, including bare generic names (`Header`, `Row`) and domain names without the prefix (`PriceTag`).
+**Fix template:** Rename to `[Component][Role]` (`ProductCardPrice`, `CartItemRow`) in the styled file, its import and the JSX.
 
 ---
 

@@ -43,8 +43,8 @@ export function ProductCard({ productId }: ProductCardProps) {
 	// ═══ RETURN ═══
 	return (
 		<ProductCardWrapper data-testid="product-card">
-			<ProductName data-testid="product-card-name">{product.name}</ProductName>
-			<PriceTag data-testid="product-card-price">{formatDisplayPrice()}</PriceTag>
+			<ProductCardName data-testid="product-card-name">{product.name}</ProductCardName>
+			<ProductCardPrice data-testid="product-card-price">{formatDisplayPrice()}</ProductCardPrice>
 		</ProductCardWrapper>
 	);
 
@@ -157,11 +157,11 @@ Two questions decide which `types.ts` a type lives in, and whether the file exis
   	step: string;
   }
 
-  // components/DtlTestStep/types.ts
+  // components/CheckStep/types.ts
   import type { ReactNode } from 'react';
   import type { StepViewProps } from '@/components/JourneyStep/types';
 
-  export interface DtlTestStepProps extends StepViewProps {
+  export interface CheckStepProps extends StepViewProps {
   	/** The library screen that runs the check, rendered bare once the customer has tapped Start. */
   	children: ReactNode;
   }
@@ -241,13 +241,13 @@ Shared libs export mid-level names. Each component creates LOCAL aliases in `.st
 
 ```
 Level 1 — Shared library:    StepHeader, StepTitle, StepContent
-Level 2 — .styled.tsx:       export const Header = styled(StepHeader)``;
-Level 3 — Return statement:  <Header>  <Title>  <Content>
+Level 2 — .styled.tsx:       export const DigitalTunerHeader = styled(StepHeader)``;
+Level 3 — Return statement:  <DigitalTunerHeader>  <DigitalTunerTitle>  <DigitalTunerContent>
 ```
 
 - **Per-field wrappers** (`DigitalTunerQuery`) — styled components extending a shared base, in `.styled.tsx`
 - **Shared primitives** (`Label`, `Hint`, `Answers`, `Answer`) — wrap generic primitives, exported from barrels
-- **Domain over implementation** — `AddToCart` not `PrimaryButton`, `Answers` not `RadioGroup`
+- **Domain over implementation** — `ProductCardAddToCartButton` not `ProductCardPrimaryButton`, `Answers` not `RadioGroup`
 
 ### Inline Event Handlers
 
@@ -255,9 +255,9 @@ Short single-dispatch lambdas ARE fine in the return:
 
 ```typescript
 // ✅ OK — declarative and clear
-<NextButton onClick={() => {
+<FlowStepNextButton onClick={() => {
 	dispatch(flowDone())
-}}>Next</NextButton>
+}}>Next</FlowStepNextButton>
 
 // ❌ Unnecessary wrapper for trivial one-liner
 function handleNext() { dispatch(flowDone()); }
@@ -292,10 +292,10 @@ Every semantic styled component in the return gets a `data-testid`, written inli
 ```typescript
 return (
 	<ProductCardWrapper data-testid="product-card">
-		<ProductName data-testid="product-card-name">{product.name}</ProductName>
-		<AddToCart data-testid="product-card-add-to-cart" onClick={() => {
+		<ProductCardName data-testid="product-card-name">{product.name}</ProductCardName>
+		<ProductCardAddToCartButton data-testid="product-card-add-to-cart" onClick={() => {
 			dispatch(addToCart({ productId }))
-		}}>Add to cart</AddToCart>
+		}}>Add to cart</ProductCardAddToCartButton>
 	</ProductCardWrapper>
 );
 ```
@@ -308,7 +308,7 @@ Why every element, not just interactive ones: testing automation asserts the *vi
 
 ```typescript
 // SkipControl.styled.tsx
-export const SkipButton = styled.button`
+export const SkipControlButton = styled.button`
 	pointer-events: auto;
 
 	&[data-variant="quiet"],
@@ -324,12 +324,12 @@ export const SkipButton = styled.button`
 `;
 
 // SkipControl.tsx
-<SkipButton type="button" data-variant={variant} onClick={onSkip}>{label}</SkipButton>
+<SkipControlButton type="button" data-variant={variant} onClick={onSkip}>{label}</SkipControlButton>
 ```
 
 The attribute sits on the element whose style it changes — never on an ancestor with a descendant selector (`&[data-active] Child { … }`), which hides which element a variant belongs to. A continuous value (a percentage, a pixel count) crosses into the styled file as an inline `--_name` custom property typed by `LocalProperties`. Colours, spacing and type are `var(--token)` reads of `assets/styles/tokens.css`; a styled file never names a hex value or a pixel size the foundation already has a token for. See [styled.md](styled.md) for the token contract, the variant pattern and the local-property pattern.
 
-Names describe purpose: `ProductCardWrapper` not `Container`, `AddToCart` not `Button`.
+Names describe purpose: `ProductCardWrapper` not `Container`, `ProductCardAddToCartButton` not `Button`.
 
 ## Copy Comes From the Locale
 
@@ -338,8 +338,8 @@ No literal text under `src/components`. Every word a screen shows is a field of 
 ```typescript
 import { fill, text } from '@/assets/locales';
 
-<ReviewTitle data-testid="offer-review-title">{text.offerReview.title}</ReviewTitle>
-<ConfirmationText>{fill(text.confirmedCount, { count: cameraNumber, total: 2 })}</ConfirmationText>
+<OfferReviewStepTitle data-testid="offer-review-title">{text.offerReview.title}</OfferReviewStepTitle>
+<CameraCheckConfirmationText>{fill(text.confirmedCount, { count: cameraNumber, total: 2 })}</CameraCheckConfirmationText>
 ```
 
 The resource is shaped like i18next resources — nested objects, `{{name}}` placeholders — so adopting the library later is a swap of `text.x.y` for `t('x.y')`, not a rewrite. A `strings.ts` sitting next to a component is a finding: it is a second locale that no language switch reaches. The grep that keeps this honest, run before a commit:
@@ -366,9 +366,9 @@ export function SkipControl({ offered, label, accessibleName, variant = "quiet",
 
 	// ═══ RETURN ═══
 	return (
-		<SkipButton type="button" data-variant={variant} title={buttonName} aria-label={buttonName} onClick={onSkip}>
+		<SkipControlButton type="button" data-variant={variant} title={buttonName} aria-label={buttonName} onClick={onSkip}>
 			{label}
-		</SkipButton>
+		</SkipControlButton>
 	);
 }
 ```
@@ -421,17 +421,17 @@ In a flow, the routed journey's return *is* the step order. A host that stages a
 // AssessmentJourney.tsx — read top to bottom, this is the journey
 <FlowHost flowId={ASSESSMENT_FLOW_ID}>
 	<LandingStep flowId={ASSESSMENT_FLOW_ID} step={STEP.landing} />
-	<DtlTestStep flowId={ASSESSMENT_FLOW_ID} step={STEP.touchscreen}>
+	<CheckStep flowId={ASSESSMENT_FLOW_ID} step={STEP.touchscreen}>
 		<Touchscreen flowId={ASSESSMENT_FLOW_ID} step={STEP.touchscreen} />
-	</DtlTestStep>
-	<DtlTestStep flowId={ASSESSMENT_FLOW_ID} step={STEP.buttons}>
+	</CheckStep>
+	<CheckStep flowId={ASSESSMENT_FLOW_ID} step={STEP.buttons}>
 		<PhysicalButtons flowId={ASSESSMENT_FLOW_ID} step={STEP.buttons} />
-	</DtlTestStep>
+	</CheckStep>
 	<OfferReviewStep flowId={ASSESSMENT_FLOW_ID} step={STEP.offerReview} />
 </FlowHost>
 
-// DtlTestStep.tsx — the host renders its children bare once the check is live
-export function DtlTestStep({ flowId, step, children }: DtlTestStepProps) {
+// CheckStep.tsx — the host renders its children bare once the check is live
+export function CheckStep({ flowId, step, children }: CheckStepProps) {
 	// ═══ SETUP ═══
 	const { isActive } = useFlowStep(flowId, step);
 	const phase = useAppSelector((state) => selectPhase(state, step));
@@ -443,7 +443,7 @@ export function DtlTestStep({ flowId, step, children }: DtlTestStepProps) {
 
 	// ═══ RETURN ═══
 	if (phase === "active") {
-		return <TestSurface>{children}</TestSurface>;
+		return <CheckStepSurface>{children}</CheckStepSurface>;
 	}
 
 	return <TestExplainer step={step} />;
@@ -460,10 +460,10 @@ No logic in JSX. Extract ternaries to helpers; a variant's `data-*` value is a h
 
 ```typescript
 // ❌ Ternary in JSX
-<StatusBadge>{isCompleted ? `${label} — done` : label}</StatusBadge>
+<CheckStatusBadge>{isCompleted ? `${label} — done` : label}</CheckStatusBadge>
 
 // ✅ Helper below return
-<StatusBadge>{renderLabel()}</StatusBadge>
+<CheckStatusBadge>{renderLabel()}</CheckStatusBadge>
 
 // ═══ HELPERS ═══
 function renderLabel() {
@@ -507,7 +507,7 @@ const branches = { b1: { result: "Return to Customer", reason: "working, no faul
 ```
 - [ ] Create folder: components/ComponentName/
 - [ ] ComponentName.tsx with SETUP → EARLY EXIT → RETURN → HELPERS
-- [ ] ComponentName.styled.tsx with semantic names + two-level aliases
+- [ ] ComponentName.styled.tsx with `[Component][Role]` names + two-level aliases
 - [ ] types.ts when the component owns a type (derive from store types; step props extend the shared contract)
 - [ ] index.ts with single re-export
 - [ ] Return reads as content document (no implementation primitives)

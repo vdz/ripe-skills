@@ -77,13 +77,13 @@ export function HistoryQueue() {
 
 	// ═══ RETURN ═══
 	return (
-		<QueueWrapper data-testid="history-queue">
-			<QueueRow data-testid="history-queue-row">
-				<AddBackToQueue data-testid="history-queue-re-add" onClick={() => navigate(`/shop/${shopId}/history/readd/${requestId}`)}>
+		<HistoryQueueWrapper data-testid="history-queue">
+			<HistoryQueueRow data-testid="history-queue-row">
+				<HistoryQueueReAddButton data-testid="history-queue-re-add" onClick={() => navigate(`/shop/${shopId}/history/readd/${requestId}`)}>
 					{text.historyQueue.reAdd}
-				</AddBackToQueue>
-			</QueueRow>
-		</QueueWrapper>
+				</HistoryQueueReAddButton>
+			</HistoryQueueRow>
+		</HistoryQueueWrapper>
 	);
 }
 ```
@@ -102,7 +102,7 @@ export function ProductDetail() {
 	// ═══ RETURN ═══
 	return (
 		<ProductDetailWrapper data-testid="product-detail">
-			<ProductTitle data-testid="product-detail-title">{product.name}</ProductTitle>
+			<ProductDetailTitle data-testid="product-detail-title">{product.name}</ProductDetailTitle>
 		</ProductDetailWrapper>
 	);
 }

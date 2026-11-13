@@ -30,10 +30,10 @@ export function UserProfile({ userId }: UserProfileProps) {
 
 	// ═══ RETURN ═══
 	return (
-		<ProfileWrapper data-testid="user-profile">
-			<UserName data-testid="user-profile-name">{user.name}</UserName>
-			<UserEmail data-testid="user-profile-email">{user.email}</UserEmail>
-		</ProfileWrapper>
+		<UserProfileWrapper data-testid="user-profile">
+			<UserProfileName data-testid="user-profile-name">{user.name}</UserProfileName>
+			<UserProfileEmail data-testid="user-profile-email">{user.email}</UserProfileEmail>
+		</UserProfileWrapper>
 	);
 }
 ```
@@ -52,8 +52,8 @@ export function OrderDetail({ orderId }: OrderDetailProps) {
 	// ═══ RETURN ═══
 	return (
 		<OrderDetailWrapper data-testid="order-detail">
-			<OrderId data-testid="order-detail-id">#{order.id}</OrderId>
-			<OrderStatus data-status={order.status} data-testid="order-detail-status">{order.status}</OrderStatus>
+			<OrderDetailId data-testid="order-detail-id">#{order.id}</OrderDetailId>
+			<OrderDetailStatus data-status={order.status} data-testid="order-detail-status">{order.status}</OrderDetailStatus>
 		</OrderDetailWrapper>
 	);
 }
@@ -73,11 +73,11 @@ export function Cart() {
 	return (
 		<CartWrapper data-testid="cart">
 			<CartTitle data-testid="cart-title">{text.cart.title}</CartTitle>
-			{items.length === 0 && <EmptyCartMessage data-testid="cart-empty">{text.cart.empty}</EmptyCartMessage>}
+			{items.length === 0 && <CartEmptyMessage data-testid="cart-empty">{text.cart.empty}</CartEmptyMessage>}
 			{items.map((id) => (
 				<CartItem key={id} itemId={id} />
 			))}
-			{items.length > 0 && <CheckoutButton data-testid="cart-checkout" onClick={() => dispatch(checkout())}>{text.cart.checkout}</CheckoutButton>}
+			{items.length > 0 && <CartCheckoutButton data-testid="cart-checkout" onClick={() => dispatch(checkout())}>{text.cart.checkout}</CartCheckoutButton>}
 		</CartWrapper>
 	);
 }
@@ -130,13 +130,13 @@ export function ProductCard({ productId }: ProductCardProps) {
 	// ═══ RETURN ═══
 	return (
 		<ProductCardWrapper data-testid="product-card">
-			<ProductName data-testid="product-card-name">{/* ... */}</ProductName>
-			<AddToCartButton data-testid="product-card-add-to-cart" onClick={() => dispatch(addToCart(productId))}>
+			<ProductCardName data-testid="product-card-name">{/* ... */}</ProductCardName>
+			<ProductCardAddToCartButton data-testid="product-card-add-to-cart" onClick={() => dispatch(addToCart(productId))}>
 				{text.product.addToCart}
-			</AddToCartButton>
-			<RemoveButton data-testid="product-card-remove" onClick={handleRemove}>
+			</ProductCardAddToCartButton>
+			<ProductCardRemoveButton data-testid="product-card-remove" onClick={handleRemove}>
 				{text.product.remove}
-			</RemoveButton>
+			</ProductCardRemoveButton>
 		</ProductCardWrapper>
 	);
 
@@ -168,7 +168,7 @@ export function CameraPreview({ step, streaming }: CameraPreviewProps) {
 	}, [step, streaming]);
 
 	// ═══ RETURN ═══
-	return <PreviewVideo ref={videoRef} playsInline muted aria-label="Camera preview" />;
+	return <CameraPreviewVideo ref={videoRef} playsInline muted aria-label="Camera preview" />;
 }
 ```
 
@@ -213,10 +213,10 @@ function InlineField({ field, value }: InlineFieldProps) {
 	const isEditing = editing?.field === field;
 
 	if (!isEditing) {
-		return <Display onClick={() => dispatch(beginEdit({ field, initialValue: value }))}>{value}</Display>;
+		return <InlineFieldDisplay onClick={() => dispatch(beginEdit({ field, initialValue: value }))}>{value}</InlineFieldDisplay>;
 	}
 	return (
-		<EditInput
+		<InlineFieldEditInput
 			value={editing.draft}
 			onChange={(event) => dispatch(setEditDraft({ draft: event.target.value }))}
 			onBlur={() => dispatch(commitEdit())}
@@ -229,11 +229,11 @@ function ConditionStep({ flowId, step }: StepViewProps) {
 	const { isActive, data, setData } = useFlowStep(flowId, step);
 	if (!isActive) return null;
 	return (
-		<ConditionAnswers data-testid="condition-answers">
-			<ConditionAnswer data-selected={data?.condition === "good"} onClick={() => setData({ condition: "good" })}>
+		<ConditionStepAnswers data-testid="condition-answers">
+			<ConditionStepAnswer data-selected={data?.condition === "good"} onClick={() => setData({ condition: "good" })}>
 				{text.condition.good}
-			</ConditionAnswer>
-		</ConditionAnswers>
+			</ConditionStepAnswer>
+		</ConditionStepAnswers>
 	);
 }
 ```

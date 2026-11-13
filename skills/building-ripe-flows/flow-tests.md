@@ -61,27 +61,26 @@ const intake = (store: ReturnType<typeof makeStore>, step: string, patch: Record
 	store.dispatch(setStepData({ flowId: FLOW_ID, step, patch }));
 ```
 
-> The harness registers through the app's own `registerListener`, so a listener behaves in the test exactly as in production — the [never-hand-roll-a-store rule](../building-ripe-tests/SKILL.md#the-harness) applies to flow tests too. A hand-rolled `configureStore` with `l.actionCreator as never` is two findings at once (`TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`). `[contract-only]` An older twin of the harness, `makeStore`, may be carried over from `@mcesystems/dtl`; an app that has it deletes it in favour of `store/__tests__/makeTestHarness.ts`.
+> The harness registers through the app's own `registerListener`, so a listener behaves in the test exactly as in production — the [never-hand-roll-a-store rule](../building-ripe-tests/SKILL.md#the-harness) applies to flow tests too. A hand-rolled `configureStore` with `l.actionCreator as never` is two findings at once (`TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`). `[contract-only]` An older twin of the harness — a hand-rolled store builder carried over from an earlier codebase — is deleted in favour of `store/__tests__/makeTestHarness.ts`.
 
 ## The Step-Order Test
 
 Because the step list is declared literally in `flows.reducer.ts`, its default state **is** the journey contract, and one reducer test pins it (see [building-ripe-tests → reducer-tests.md](../building-ripe-tests/reducer-tests.md)):
 
 ```typescript
-it('declares the assessment flow literally: idle, eleven steps in order, no cursor, no data', () => {
+it('declares the troubleshoot flow literally: idle, six steps in order, no cursor, no data', () => {
 	const state = flowsReducer(undefined, { type: '@@INIT' });
-	expect(state.ids).toEqual(['assessment']);
-	expect(state.byId.assessment).toEqual({
+	expect(state.ids).toEqual(['troubleshoot', 'cleanup']);
+	expect(state.byId.troubleshoot).toEqual({
 		status: 'idle',
-		steps: ['landing', 'permissions', 'touchscreen', 'buttons', 'cameraBack', 'cameraFront',
-			'condition', 'damage', 'background', 'offerReview', 'voucher'],
+		steps: ['triage', 'battery', 'connectivity', 'storage', 'update', 'summary'],
 		currentStep: null,
 		data: {},
 	});
 });
 
 it('every step name the feature branch knows is a step of the flow', () => {
-	const { steps } = flowsReducer(undefined, { type: '@@INIT' }).byId.assessment;
+	const { steps } = flowsReducer(undefined, { type: '@@INIT' }).byId.troubleshoot;
 	for (const step of Object.values(STEP)) expect(steps).toContain(step);
 });
 ```
@@ -166,7 +165,7 @@ it('rescan re-fires the entry probe (retry)', async () => {
 });
 ```
 
-If a flow uses a component-level start-latch (`[contract-only]` `useTestLifecycle`), the equivalent RTL test must **render once, activate → deactivate → re-activate the step, and assert the second activation re-fired `onStart`** — the case an isolated mount/unmount test cannot express. This is the only guard on the contract; do not drop it.
+If a flow uses a component-level start-latch (`[contract-only]`), the equivalent RTL test must **render once, activate → deactivate → re-activate the step, and assert the second activation re-fired `onStart`** — the case an isolated mount/unmount test cannot express. This is the only guard on the contract; do not drop it.
 
 ## Sub-flow via `flowDone`
 

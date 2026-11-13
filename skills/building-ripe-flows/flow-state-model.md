@@ -51,28 +51,28 @@ Before adding a reducer to a flow, confirm it has genuine R2 state. If everythin
 
 > **The coupling rule (ADR-0005):** a feature couples to a flow **only through the actions it dispatches and the selectors it exposes** — no code reaches into another branch's raw shape. **Where the extension's *state* lives is a separate decision, made by the engineer** — there are three sanctioned shapes, and choosing between them is judgment, not doctrine.
 
-| | Shape | Proven in | Reach for it when |
+| | Shape | Example | Reach for it when |
 |---|---|---|---|
-| **A** | **Owned domain branch + one-way projection out.** The feature owns a reducer (the atom is the source of truth) and MIRRORS a generic summary into `flows.data` for foreign listeners — never reading it back. | DTL `diagnostics` (`TestAtom`) | The feature has genuine domain state with an in-step lifecycle (running → done → retried) that other features only *observe*. |
-| **B** | **No branch at all — verdicts live in the engine's data bag.** Decision logic is pure utils + a listener; each step's verdict is written into `flows.data[step]` via `setStepData` and read back with `selectStepData`. | VFUK `eligibility` | The extension is *decision logic*, and everything it produces is genuinely step-scoped. The default: no new branch to justify. |
-| **C** | **Owned domain branch that also *reads* the flow's intake.** The feature owns its branch (device dimensions, a pricing pipeline) and pulls the flow's verdict table through the engine's public selectors to do its job. | MCE trade-in `diagnostics` — `{ checks: Record<CheckId, CheckState> }`, every check present from the first render, no ordering of its own; it learns which check a step is through `isInteractiveCheck(step)`, the one bridge from the flow, and mirrors nothing back into `flows.data`. `tradein` is a second C beside it: `tradein.listener.ts` reads the verdicts through `selectVerdictOf` to price | The feature owns state of its own **and** needs the flow's intake as input (pricing needs the verdicts). The read goes through public selectors — that is what keeps it legal. |
+| **A** | **Owned domain branch + one-way projection out.** The feature owns a reducer (the atom is the source of truth) and MIRRORS a generic summary into `flows.data` for foreign listeners — never reading it back. | a `diagnostics` branch owning one `TestAtom` per test ([below](#the-r2-amendment--an-owned-domain-reducer-contract-only)) | The feature has genuine domain state with an in-step lifecycle (running → done → retried) that other features only *observe*. |
+| **B** | **No branch at all — verdicts live in the engine's data bag.** Decision logic is pure utils + a listener; each step's verdict is written into `flows.data[step]` via `setStepData` and read back with `selectStepData`. | `troubleshoot`'s step results — `data.battery.ok`, `data.connectivity.connected` — decided by `decide.ts` and the listener | The extension is *decision logic*, and everything it produces is genuinely step-scoped. The default: no new branch to justify. |
+| **C** | **Owned domain branch that also *reads* the flow's intake.** The feature owns its branch (device dimensions, a pricing pipeline) and pulls the flow's verdict table through the engine's public selectors to do its job. | a `diagnostics` branch keyed by its own check ids — `{ checks: Record<CheckId, CheckState> }`, every check present from the first render, no ordering of its own — that learns which check a step is through one bridge (`isInteractiveCheck(step)`) and mirrors nothing back into `flows.data`; or a pricing branch whose listener reads the verdicts through a public selector to price | The feature owns state of its own **and** needs the flow's intake as input (pricing needs the verdicts). The read goes through public selectors — that is what keeps it legal. |
 
 Notes that keep the shapes honest:
 
 - **"One-way" is a property of shape A's projection, not a universal law.** A's mirror must never be read back by its producer (drift). C reads flow data *by design* — through the engine's public selectors, which is exactly what the coupling rule permits. Don't cargo-cult "never read flow data" onto shape C.
-- **The shapes compose in one app.** VFUK runs B (eligibility verdicts in the bag) and C (tradein pulling them) side by side; DTL runs A; MCE trade-in runs C twice (diagnostics, tradein) and B for nothing — its flow's data bag holds only journey drafts. Pick per feature, not per project.
+- **The shapes compose in one app.** Eligibility verdicts can sit in the bag (B) while a pricing branch pulls them through selectors (C) beside them. Pick per feature, not per project.
 - **B is the default.** A and C must justify their branch through the [simplicity gate](#the-simplicity-gate) below.
 
 ## The R2 Amendment — an Owned Domain Reducer `[contract-only]`
 
-*Shape A's canonical example. Proven in `@mcesystems/dtl`'s `diagnostics` slice; recorded as the ADR-0004 amendment.*
+*Shape A's canonical case; recorded as the ADR-0004 amendment.*
 
 The R1/R2 split sharpens from "conclusions vs intake" to **altitude-scoped**: the engine holds *journey-altitude* step intake; a feature MAY own a reducer for its own *semantic* data at its own altitude when it has genuine domain state beyond a summary.
 
-DTL's `diagnostics.reducer` owns a `TestAtom` — the test's *home*, not a step's intake:
+A `diagnostics` reducer owns a `TestAtom` — the test's *home*, not a step's intake:
 
 ```typescript
-// [contract-only] @mcesystems/dtl diagnostics types (shape)
+// [contract-only] an owned diagnostics branch — types (shape)
 interface TestAtom {
 	id: string;
 	status: TestStatus;                 // idle | running | done …
@@ -85,7 +85,7 @@ interface TestAtom {
 const VERDICT_STATUS: Record<Verdict, TestStatus> = { /* every verdict → its status */ };
 ```
 
-The atom carries live running state, a payload envelope, and a retry ceiling — none of which is generic step intake, so it earns a reducer at the feature's altitude. The MCE trade-in app's `diagnostics` branch is this shape declared plainly: `checks: Record<CheckId, CheckState>` with `status`, `verdict`, `payload`, `attempt`, `progress`, `clock` per check, keyed by the app's own check ids, with `isInteractiveCheck(stepId)` as the one bridge from a flow step to a check. **Plain step intake still never earns a reducer.** The atom is the source of truth; `flows.data` holds only a non-authoritative mirror (see projection).
+The atom carries live running state, a payload envelope, and a retry ceiling — none of which is generic step intake, so it earns a reducer at the feature's altitude. The same shape can be declared plainly as `checks: Record<CheckId, CheckState>` with `status`, `verdict`, `payload`, `attempt`, `progress`, `clock` per check, keyed by the app's own check ids, with `isInteractiveCheck(stepId)` as the one bridge from a flow step to a check. **Plain step intake still never earns a reducer.** The atom is the source of truth; `flows.data` holds only a non-authoritative mirror (see projection).
 
 Two tells that a flow has crossed into R2-amendment territory:
 - It has state with a lifecycle *inside* a step (a test that is running, then done, then retried) — not just an answer.
@@ -95,7 +95,7 @@ If your flow is a wizard collecting answers, you are not here — you are at R1 
 
 ## One-Way Projection (MIRROR-OUT) `[contract-only]`
 
-*Shape A's seam, proven in DTL — how a feature owning its state still speaks the engine's generic language.*
+*Shape A's seam — how a feature owning its state still speaks the engine's generic language.*
 
 Under the coupling rule, shape A has three seam directions:
 
@@ -103,7 +103,7 @@ Under the coupling rule, shape A has three seam directions:
 - **READ-IN** — selectors return *view-models*, not raw shape (`selectProgress` returns a memoised tally, not the atom map; the retry *ceiling* is enforced in the `useRetry` view-model, not the reducer).
 - **MIRROR-OUT** — the feature writes a generic `{ status, verdict }` summary into `flows.data[step]` via `setStepData`, purely so foreign listeners that speak only generic step-data can react.
 
-The projection is **duplicated truth by design and must stay one-way**: the atom is authoritative; `flows.data` is a mirror the feature *writes* and *never reads back* (grep-verified in DTL — the only reader of the mirror is a display-only dev harness). Nothing in the type system enforces this — a reviewer holds the invariant. The *listener-side* rule for where to guard the projection vs the cursor move (inert vs disruptive) is in [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule-contract-only).
+The projection is **duplicated truth by design and must stay one-way**: the atom is authoritative; `flows.data` is a mirror the feature *writes* and *never reads back*. Nothing in the type system enforces this — a reviewer holds the invariant. The *listener-side* rule for where to guard the projection vs the cursor move (inert vs disruptive) is in [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule).
 
 Why one-way *here*: adding a consumer (telemetry, a progress widget) means subscribing to the same events/selectors; the producer never changes. Read the mirror back and the two stores drift. (A shape-C feature reading flow data through public selectors is a different, legal thing — see the table above.)
 

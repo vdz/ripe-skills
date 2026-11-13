@@ -1,6 +1,6 @@
 # Gates and Preflight — Preconditions as Flow Steps
 
-> **`[contract-only]` — the whole of this file.** Gates are specified by ADR-0010 and ADR-0011 and have no worked example in this skill. This is the authoritative model; build a gate by transcribing this contract, or use the gate helpers of `@mcesystems/dtl` if the project already depends on it.
+> **`[contract-only]` — the whole of this file.** Gates are specified by ADR-0010 and ADR-0011. This is the authoritative model; build a gate from this contract and the camera-permission example below.
 
 ## When to read this
 - A step needs a precondition: a permission, a hardware toggle, a reachable network
@@ -10,7 +10,7 @@
 
 ## Contents
 - The one idea: a gate is an ordinary step
-- The `runGate` contract
+- The gate machine is a listener
 - A gate never concludes, never times out, never auto-fails
 - The Gatehouse family: Doorman and Switchboard
 - Gate vs verdict-bearing test
@@ -27,31 +27,91 @@ steps: ['intro', 'cameraPermission', 'photo', 'summary']
 //                 └── a gate step ──┘  └ the step it guards
 ```
 
-A satisfied gate just advances (`next()` — the same `flowNext` intent any step uses). The brain sees an ordinary step reaching `flowNext` and moves on. The gate carries no verdict and needs no special handling.
+A satisfied gate just advances: its listener dispatches `flowNext`, the same intent any step uses. The brain sees an ordinary step reaching `flowNext` and moves on. The gate carries no verdict and needs no special handling.
 
-## The `runGate` Contract
+## The Gate Machine Is a Listener
 
-Every gate — whatever it probes — runs one shared state machine, implemented once as `runGate` and wrapped by small named components that differ only in *what* they probe and *what their blocked UI says*:
+Every gate, whatever it probes, runs one state machine, and the machine runs in the feature's listener. The gate's step component holds no logic: it renders the gate's state from `flows.data[step]` and dispatches a named action when the customer acts. It does not probe, request, wait or advance.
 
 ```
-probe ──► satisfied ──────────────────────────► next()
+probe ──► satisfied ──────────────────────────► flowNext
    │
    └► not satisfied ──► (optionally) request ONCE
                               │
-                              ├► granted ──► re-probe ──► satisfied ──► next()
+                              ├► granted ──► satisfied ──► flowNext
                               │
-                              └► denied / no request ──► blocked ──► await external re-check ──► re-probe …
+                              └► denied / no request ──► blocked ──► await a re-check action ──► re-probe …
 ```
 
-- **probe** — check the precondition (is the permission granted? is the toggle on? is the network reachable?).
-- **request, at most once per activation** — a real request (the OS permission prompt), but the *one-denial policy* means after a single denial the gate informs and waits; it does not nag.
-- **satisfied** → call `next()` itself.
-- **blocked** → wait, indefinitely, for an external re-check (the operator flips the OS setting and returns; the gate re-probes). The gate's local status (`probing | blocked | satisfied`) is projected one-way into `flows.data[step]` for foreign listeners — see [flow-state-model.md → one-way projection](flow-state-model.md#one-way-projection-mirror-out-contract-only).
+- **probe**: check the precondition (is the permission granted? is the toggle on? is the network reachable?). The probe is an `api/` function.
+- **request, at most once per activation**: a real request (the OS permission prompt), also an `api/` function. After one denial the gate informs and waits; it does not ask again.
+- **satisfied**: the listener dispatches `flowNext`.
+- **blocked**: the listener writes `gate: 'blocked'` and stops. The gate waits, indefinitely, for a re-check action: the customer flips the OS setting, returns and taps "Check again", and the component dispatches `cameraPermissionRecheckRequested()`.
 
-Two first-class knobs:
+The gate's status (`probing | blocked | satisfied`) is R1 intake: the listener writes it into `flows.data[step]` with `setStepData`, and the component and any foreign listener read it from there.
 
-- **Strictness** — `required` (default; a blocked gate holds the journey) or `advisory` (offer "continue anyway").
-- **Polarity** — `on` / `off` (gate that a toggle is on, or that it is off).
+The machine is the entry listener ([the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)) plus one listener for the re-check:
+
+```typescript
+// entry: probe, request once, then satisfied or blocked
+{
+	matcher: isAnyOf(flowStart, flowSetCurrent),
+	effect: async (action, api) => {
+		if (!isAnyOf(flowStart, flowSetCurrent)(action) || !isMine(action.payload.flowId)) return;
+		const step = selectCurrentStep(api.getState(), FLOW_ID);
+		if (step !== STEP.cameraPermission) return;
+		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: 'probing' } }));
+		let granted = await probeCameraPermission();
+		if (!granted) granted = await requestCameraPermission();   // once per activation
+		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: granted ? 'satisfied' : 'blocked' } })); // inert: always record
+		const flow = selectFlow(api.getState(), FLOW_ID);          // re-check after the awaits
+		if (granted && flow?.status === 'active' && flow.currentStep === step) {
+			api.dispatch(flowNext({ flowId: FLOW_ID }));
+		}
+	},
+},
+// re-check: the customer says the setting changed; probe again, never request again
+{
+	actionCreator: cameraPermissionRecheckRequested,
+	effect: async (_action, api) => {
+		const step = STEP.cameraPermission;
+		if (selectCurrentStep(api.getState(), FLOW_ID) !== step) return;   // a tap that outlived its step is stale
+		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: 'probing' } }));
+		const granted = await probeCameraPermission();
+		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: granted ? 'satisfied' : 'blocked' } }));
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (granted && flow?.status === 'active' && flow.currentStep === step) {
+			api.dispatch(flowNext({ flowId: FLOW_ID }));
+		}
+	},
+},
+```
+
+The component is a `(data) → screen` function like any step:
+
+```typescript
+export function CameraPermissionStep({ flowId, step }: StepViewProps) {
+	const dispatch = useAppDispatch();
+	const { isActive, data } = useFlowStep(flowId, step);
+
+	if (!isActive) return null;
+	if (data.gate !== 'blocked') return <CameraPermissionStepProbing data-testid="camera-permission-step-probing" />;
+
+	return (
+		<CameraPermissionStepWrapper data-testid="camera-permission-step">
+			<CameraPermissionStepMessage>{text.cameraPermission.blocked}</CameraPermissionStepMessage>
+			<CameraPermissionStepRecheckButton onClick={() => dispatch(cameraPermissionRecheckRequested())}>
+				{text.cameraPermission.recheck}
+			</CameraPermissionStepRecheckButton>
+		</CameraPermissionStepWrapper>
+	);
+}
+```
+
+Two first-class knobs, both read by the listener:
+
+- **Strictness**: `required` (default; a blocked gate holds the journey) or `advisory`. An advisory gate's blocked screen offers "Continue anyway", which dispatches its own named action (`cameraPermissionBypassRequested`); a step-guarded listener turns it into `flowNext`.
+- **Polarity**: `on` / `off` (gate that a toggle is on, or that it is off).
 
 ## A Gate Never Concludes, Never Times Out, Never Auto-fails
 
@@ -67,14 +127,14 @@ If a missing precondition *should* surface as a result, that is the **brain** de
 
 ## The Gatehouse Family: Doorman and Switchboard
 
-`runGate` is wrapped by small, named family components — each a step component that differs only in its probe and its blocked message:
+Two kinds of gate share the machine and differ only in their probe and their blocked message:
 
-- **Doorman** — a permission gate (camera, motion, location). Probes the permission, requests once, blocks on denial.
-- **Switchboard** — a hardware-toggle gate (Bluetooth, Wi-Fi). Probes the toggle's state against its polarity, informs, waits.
+- **Doorman**: a permission gate (camera, motion, location). Probes the permission, requests once, blocks on denial.
+- **Switchboard**: a hardware-toggle gate (Bluetooth, Wi-Fi). Probes the toggle's state against its polarity, informs, waits. It has no request step.
 
-Both take the same `StepViewProps { flowId, step }` as any step, live in the same flow, and on satisfied call `next()`. In the MCE trade-in app the permissions gate is `PermissionsStep`: the probe and the request are `api/permissions.ts` functions called from the assessment listener (`permissionsRequested` → `probeJourneyPermissions` / `requestJourneyPermissions` → `permissionsResolved` → `flowNext`), and the component only renders the gate's state and dispatches — the gate machine is listener logic, not a component hook. A new kind of gate is a new small wrapper over `runGate`, not a new engine concept.
+Each gate is a step in the flow's `steps` list, a case in the entry listener, a re-check action with its listener, its probe (and request) in the branch's `api/`, and a step component that takes the same `StepViewProps { flowId, step }` as any step. A new kind of gate is a new probe and a new case, not a new engine concept and not a component that wraps the machine.
 
-> **`[contract-only]` async-onStart caveat.** A gate's `onStart` awaits a real seam (the OS permission API). Register teardown *before* the first `await` and re-check a `torndown` flag after each await — `onCleanup` registration is synchronous, so a cleanup registered after the first await can miss an early deactivation. See [flow-components.md → mount-once](flow-components.md#mount-once--start-on-activation) for the lifecycle rules a gate step shares with every step.
+Both listeners await a real seam (the OS permission API), so both re-read the flow after the await before they ask to advance; the status write before that re-check stays unguarded. See [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule).
 
 ## Gate vs Verdict-Bearing Test
 
@@ -85,7 +145,7 @@ In one journey some steps advance via `flowNext` (gates, plain steps) and others
 | Produces a verdict? | Never | Yes (`pass | fail | skipped | aborted | notSupported | timeout`) |
 | Touches the R2 atom? | No | Yes (owns a `TestAtom`) |
 | Times out / auto-fails? | Never | May (`timeout` is a verdict) |
-| Advances by | `next()` on satisfied | its domain `testDone` |
+| Advances by | `flowNext` from its listener on satisfied | its domain `testDone` |
 | Answers | "may this step run?" | "what is the device's condition?" |
 
 A gate **gates** (controls whether a step runs); it does not **conclude** (say what the outcome was).
@@ -104,5 +164,5 @@ An app/feature-wide grant placed high becomes **transparent once approved** — 
 
 Two designs were considered and rejected — don't reach for them:
 
-- **One generic declarative gate component** (configured by data). Rejected: it grows a config surface, reintroducing the name→implementation indirection ADR-0001 escapes. Gates are small named components over `runGate`, not one configurable component.
+- **One generic declarative gate component** (configured by data). Rejected: it grows a config surface, reintroducing the name→implementation indirection ADR-0001 escapes. Each gate is its own named step with its own listener case, not one configurable component.
 - **Gate outcomes as verdicts** (forcing every gate result into `flows.data` as a pass/fail). Rejected: it is the exact defect being removed — a precondition masquerading as a result. The engine offers no permission primitive; a gate is ordinary composition at its altitude.

@@ -40,7 +40,7 @@ rg -n '\[data-[a-z-]+(="[^"]*")?\]\s+[A-Za-z&.]' src/components --glob '*.styled
 **False positives:**
 - None inside `src/components/`. A `className` that carries only the theme class on the App root (`theme-<name>`) is not a variant.
 - An attribute selector followed by a pseudo-element (`&[data-variant="link"]::after`) is the same element, not a descendant.
-**Fix template:** Put the variant on the element it styles as a `data-*` attribute (`<SkipButton data-variant={variant}>`); the styled component branches with `&[data-variant="link"] { … }`. A continuous value crosses as an inline `--_name` property typed by `LocalProperties`. See styled.md.
+**Fix template:** Put the variant on the element it styles as a `data-*` attribute (`<SkipControlButton data-variant={variant}>`); the styled component branches with `&[data-variant="link"] { … }`. A continuous value crosses as an inline `--_name` property typed by `LocalProperties`. See styled.md.
 
 ---
 
@@ -88,7 +88,7 @@ rg -n 'children' src/components/*/types.ts src/components/**/types.ts
 For any host (a component that stages a check or step), READ its return: does it render the library screen it wraps as `{children}`, bare, or does it draw its own frame around/over it?
 **False positives:**
 - A `Record<CheckId, string>` of copy keys or asset paths — data, not render functions.
-- A host whose frame is the explainer beat shown *instead of* the screen, not around it (`DtlTestStep`).
+- A host whose frame is the explainer beat shown *instead of* the screen, not around it (`CheckStep`).
 **Fix template:** List the steps in the journey's JSX; the host takes the screen as `children` and renders it bare once the step is live.
 
 ---

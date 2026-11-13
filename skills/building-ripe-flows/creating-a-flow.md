@@ -231,7 +231,7 @@ export function BatteryStep({ flowId, step }: StepViewProps) {
 	if (!isActive) return null;                              // self-gate — blanks output, does NOT unmount
 	if (batteryScreen(data) === 'passed') return <OutcomePanel title={text.battery.passedTitle} />;
 	// … 'replace' screen, then the 'test' screen with setData({ ok }) buttons — see flow-components.md
-	return <StepPanel>{/* … */}</StepPanel>;
+	return <BatteryStepWrapper data-testid="battery-step">{/* … */}</BatteryStepWrapper>;
 }
 ```
 

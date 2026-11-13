@@ -23,9 +23,9 @@
 import styled from 'styled-components';
 
 export const ProductCardWrapper = styled.article`...`;
-export const ProductName = styled.h3`...`;
-export const PriceTag = styled.span`...`;
-export const AddToCartButton = styled.button`...`;
+export const ProductCardName = styled.h3`...`;
+export const ProductCardPrice = styled.span`...`;
+export const ProductCardAddToCartButton = styled.button`...`;
 ```
 
 Import into the component:
@@ -33,26 +33,34 @@ Import into the component:
 // ProductCard.tsx
 import {
 	ProductCardWrapper,
-	ProductName,
-	PriceTag,
-	AddToCartButton,
+	ProductCardName,
+	ProductCardPrice,
+	ProductCardAddToCartButton,
 } from './ProductCard.styled';
 ```
 
 ## Naming Conventions
 
-Names are `[Component][Role]` — always semantic, never generic:
+Every styled element declared in a component's `<Component>.styled.tsx` is named `[Component][Role]`: the component's own name first, then the element's role. In `ProductCard.styled.tsx`: `ProductCardWrapper`, `ProductCardName`, `ProductCardPrice`, `ProductCardAddToCartButton`.
 
-| ❌ Generic | ✅ Semantic |
+The rule is mechanical: an agent never has to judge whether a word is "generic enough". Why:
+
+- **Styled elements arrive in the `.tsx` as named imports with no namespace.** A bare `Header` collides with every other file's `Header` and with shared-library names.
+- **Every name is unique across the app**, so a grep for it lands on one definition. Unique names are what search, auto-import, DevTools and test output show.
+- **The role part stays domain language, not implementation**: `ProductCardAddToCartButton`, not `ProductCardPrimaryButton`.
+
+Shared-library primitives exported from a barrel (`Label`, `Hint`, `Answers`, `Answer`, `StepHeader`) are not declared in a component's styled file, so they keep their own names. In the Two-Level Alias pattern, the local alias in `.styled.tsx` follows the rule: `export const DigitalTunerHeader = styled(StepHeader)``;`, and the return reads `<DigitalTunerHeader>`.
+
+| ❌ Bare | ✅ `[Component][Role]` |
 |-----------|------------|
 | `Container` | `CartWrapper` |
 | `Header` | `ProductPageHeader` |
-| `Button` | `AddToCartButton` |
-| `Title` | `SectionTitle` |
+| `Button` | `ProductCardAddToCartButton` |
+| `Title` | `CartSectionTitle` |
 | `Row` | `CartItemRow` |
-| `Text` | `ProductDescription` |
-| `Icon` | `CloseIcon` |
-| `Modal` | `DeleteConfirmDialog` |
+| `Text` | `ProductCardDescription` |
+| `Icon` | `DeleteConfirmDialogCloseIcon` |
+| `Modal` | `DeleteConfirmDialogWrapper` |
 
 ## Design Tokens: `tokens.css`, the Layer Order, `GlobalStyle`, the Theme Class
 
@@ -143,10 +151,10 @@ export interface UiState {
 export const selectThemeClassName = (state: RootState): string => `theme-${state.ui.theme}`;
 
 // App.tsx
-<Root className={themeClassName}>…</Root>
+<AppRoot className={themeClassName}>…</AppRoot>
 
 // App.styled.tsx — the root owns the ground and ink; body carries none
-export const Root = styled.div`
+export const AppRoot = styled.div`
 	height: 100%;
 	overflow-y: auto;
 	background: var(--color-background);
@@ -160,19 +168,19 @@ Switching a theme is `dispatch(themeChanged({ theme }))`. No `document.documentE
 
 ```typescript
 // CoverageRing.styled.tsx — `--_size` is a local property the JSX sets through `LocalProperties`
-export const Ring = styled.svg`
+export const CoverageRingWrapper = styled.svg`
 	width: var(--_size);
 	height: var(--_size);
 `;
 
 /** The faded full circle the progress arc travels over: the ring's own colour, at under a quarter strength. */
-export const Track = styled.circle`
+export const CoverageRingTrack = styled.circle`
 	fill: none;
 	stroke: var(--color-accent);
 	opacity: 0.24;
 `;
 
-export const Travelled = styled.circle`
+export const CoverageRingTravelled = styled.circle`
 	fill: none;
 	stroke: var(--color-accent);
 	stroke-linecap: round;
@@ -187,7 +195,7 @@ A variant — size, intent, density, runtime state — is a `data-*` attribute o
 
 ```typescript
 // In .styled.tsx
-export const ActionButton = styled.button`
+export const ActionBarButton = styled.button`
 	border: 0;
 	cursor: pointer;
 	transition: opacity 80ms;
@@ -207,9 +215,9 @@ export const ActionButton = styled.button`
 `;
 
 // In the component — a value per attribute, read straight off props or a selector
-<ActionButton data-intent={intent} data-size={size} data-loading={isLoading} disabled={isDisabled}>
+<ActionBarButton data-intent={intent} data-size={size} data-loading={isLoading} disabled={isDisabled}>
 	{label}
-</ActionButton>
+</ActionBarButton>
 ```
 
 Rules that keep this honest:
@@ -233,10 +241,10 @@ export type LocalProperties = CSSProperties & {
 
 // OfferReviewStep.tsx
 const potentialStyle: LocalProperties = { "--_percent": `${potentialFraction * 100}%` };
-<PotentialFill style={potentialStyle} />
+<OfferReviewStepPotentialFill style={potentialStyle} />
 
 // OfferReviewStep.styled.tsx — reads its extent from the property the component sets inline
-export const PotentialFill = styled.span`
+export const OfferReviewStepPotentialFill = styled.span`
 	display: block;
 	height: 100%;
 	width: clamp(0%, var(--_percent), 100%);
@@ -274,18 +282,18 @@ export const ProductPageContent = styled.div`...`;
 export const ProductPageSidebar = styled.aside`...`;
 
 // ── Product Header ──────────────────────────────────
-export const ProductHeader = styled.header`...`;
-export const ProductTitle = styled.h1`...`;
-export const ProductSubtitle = styled.p`...`;
+export const ProductPageHeader = styled.header`...`;
+export const ProductPageTitle = styled.h1`...`;
+export const ProductPageSubtitle = styled.p`...`;
 
 // ── Gallery ─────────────────────────────────────────
-export const GalleryWrapper = styled.section`...`;
-export const GalleryMainImage = styled.img`...`;
-export const GalleryThumbnailRow = styled.div`...`;
+export const ProductPageGalleryWrapper = styled.section`...`;
+export const ProductPageGalleryMainImage = styled.img`...`;
+export const ProductPageGalleryThumbnailRow = styled.div`...`;
 
 // ── Actions ─────────────────────────────────────────
-export const AddToCartButton = styled.button`...`;
-export const WishlistButton = styled.button`...`;
+export const ProductPageAddToCartButton = styled.button`...`;
+export const ProductPageWishlistButton = styled.button`...`;
 ```
 
 If a styled file passes ~150 lines, the component has a second responsibility: split the component rather than the styled file, each part with its own `.styled.tsx`:

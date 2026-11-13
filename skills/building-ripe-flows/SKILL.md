@@ -99,8 +99,8 @@ The model has two altitudes. `[contract-only]` is a **tag, not a "secondary" sig
 
 | Pattern | Skill treats it as |
 |---|---|
-| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry | worked example — the engine, listener and component examples are shown in full, and the flow declaration is shown in the literal-state shape this skill teaches |
-| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard over `runGate`), owner-altitude preflight, `useTestLifecycle` start-latch, the engine-level default-advance listener, per-step URLs, the renovation discipline | **`[contract-only]`** — first-class; the sections describe the contract and build it from that description, with no full worked example. |
+| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry and `rerun`, interaction (Trigger A′) and domain-event (Trigger B) advance, the post-await re-check, the inert-vs-disruptive guard rule, the state→URL format | worked example — the engine, listener and component examples are shown in full, and the flow declaration is shown in the literal-state shape this skill teaches |
+| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard, run by the feature listener), owner-altitude preflight, the async in-flight lock, the component start-latch, the engine-level default-advance listener, the per-step URL sync hook, the renovation discipline | **`[contract-only]`** — first-class; the sections describe the contract and build it from that description, with no full worked example. |
 
 > **Declared, not generated.** Declare each flow literally in `flows.reducer.ts` `initialState`: the step order should read off the page, and a generating function obfuscates declarative logic. A `createFlowsReducer` or `.definition.ts` in a new app is an audit finding (`FLOWS-M-GENERATED-FLOWS`). A factory-shaped declaration seen elsewhere is tagged `[contract-only]`.
 
@@ -163,7 +163,7 @@ Flow Feature Progress:
 | [renovating-a-flow.md](renovating-a-flow.md) | Converting a legacy config-driven wizard, behaviour-preserving | The Stage-1 loop, per-dimension step resolution, the skip-predicate inversion, user-skip vs gate-skip, quirk reproduction, parity verification |
 | [the-brain-listener.md](the-brain-listener.md) | Writing the listener that decides transitions | The brain's anatomy, the `switch(currentStep)` pattern, guards, async intake, retry, sub-flow resume, the advance trigger, the inert-vs-disruptive guard rule |
 | [flow-state-model.md](flow-state-model.md) | Deciding what state a flow needs / extending a flow | R1/R2 boundary test, the coupling rule + three extension-state shapes, one-way projection, the simplicity gate |
-| [gates-and-preflight.md](gates-and-preflight.md) | Adding a precondition to a journey | Gates-as-steps, the `runGate` contract, gate vs verdict, owner-altitude placement `[contract-only]` |
+| [gates-and-preflight.md](gates-and-preflight.md) | Adding a precondition to a journey | Gates-as-steps, the gate machine as a listener, gate vs verdict, owner-altitude placement `[contract-only]` |
 | [flow-components.md](flow-components.md) | Building the host + step views, or wiring per-step URLs | FlowHost, self-gating, step-as-`(data)→screen`, mount-once/start-on-activation + the headline bug, the two-piece conductor, sub-flows, URL-as-projection |
 | [flow-tests.md](flow-tests.md) | Testing a flow | The behavioural store test, the settle loop, re-entry coverage, sub-flow-via-`flowDone`, pure-util tests |
 | `building-ripe-store` skill | The listener/reducer/selector rules the flow reuses | Load it for anything about the brain-as-listener or an R2 branch |
