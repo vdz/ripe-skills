@@ -116,14 +116,14 @@ if (status === LOADING_STATES.idle) return null;
 
 > Optional pattern — apply when the view shows a filtered, searched, or sorted projection of a collection. Skip it for branches with no filter UI.
 
-When a view renders a derived list (filter, search, sort), don't compute the projection at render time or in a selector — compute it in the reducer at mutation time and store it as a `filteredItems` array alongside `items`. The view iterates `filteredItems` and never recomputes:
+When a view renders a derived list (filter, search, sort), the list is stored as a `filteredItems` array alongside `items`. The view iterates `filteredItems` and never recomputes; no selector computes it either:
 
 ```typescript
 interface ProductsState {
 	status: LoadingState;
 	items: string[];               // canonical IDs in server order
 	byId: Record<string, Product>;
-	filteredItems: string[];       // pre-computed projection — what the view renders
+	filteredItems: string[];       // the list the view renders — computed by the listener
 	filter: ProductFilter;
 }
 ```
@@ -133,22 +133,34 @@ interface ProductsState {
 state.products.filteredItems.map((id) => state.products.byId[id])
 ```
 
-Recompute `filteredItems` in the reducer on every event that can change the projection — filter changes, search query changes, items added or removed:
+**The listener filters; the reducer stores the result.** Which items match is business logic, and it grows (search over several fields, combined filters, facts from another branch). So it is a listener's job. One listener entry matches every action that can change the list, reads the state after the reducers ran, computes the list with a pure helper, and dispatches it. The reducer case assigns it.
 
 ```typescript
-.addCase(setFilter, (state, action) => {
-	state.filter = action.payload.filter;
-	state.filteredItems = applyFilter(state.items, state.byId, state.filter);
+// products.listener.ts
+{
+	matcher: isAnyOf(filterChanged, searchChanged, fetchProductsSuccess, productRemoved),
+	effect: (_, { dispatch, getState }) => {
+		const { items, byId, filter } = getState().products;
+		dispatch(productsFiltered({ filteredItems: filterProducts(items, byId, filter) }));
+	},
+},
+
+// products.reducer.ts
+.addCase(filterChanged, (state, action) => {
+	state.filter = action.payload.filter;       // stores the filter; does not filter
 })
-.addCase(fetchProductsSuccess, (state, action) => {
-	state.status = LOADING_STATES.loaded;
-	state.items = action.payload.items;
-	state.byId = action.payload.byId;
-	state.filteredItems = applyFilter(state.items, state.byId, state.filter);
+.addCase(productsFiltered, (state, action) => {
+	state.filteredItems = action.payload.filteredItems;
 })
 ```
 
-This is the "Cache on mutation, not read" rule applied to projections: the reducer does the work once at write time, the view stays dumb.
+`filterProducts` is a pure helper in `lib/utils/`, tested by itself. No reducer calls it.
+
+**The list holds keys, never copies of the items.** `byId` is the one source of truth for an item, and any part of the app can reach it by its key. So `filteredItems`, and any other list or index a feature keeps, holds keys only. State never holds a second copy of an item: not in a filtered list, not in another branch, not in a per-screen slot. If a branch seems to need another branch's item, it stores the key and reads the item through that branch's selector.
+
+**When the filter needs another branch's facts,** nothing changes: the same listener also matches that branch's actions and reads that branch through its selectors. The list of agents with a run in progress is recomputed by the agents listener when a run changes; the agents reducer still only stores the list it is given. Do not move the list into a selector because "the reducer cannot see the other branch".
+
+This is the "Cache on mutation, not read" rule applied to projections: the work is done once, when something changes, and the view stays dumb.
 
 **Naming.** `items` / `filteredItems` are the defaults. When a more specific noun fits the branch, rename consistently — `products` / `filteredProducts`, `orders` / `filteredOrders`. Never `ids` / `filteredIds`.
 
@@ -185,6 +197,27 @@ Do NOT use `useState` for `modalShow` or `activeTab` — they belong in the `ui`
 - Other components may need to know about them
 - They should be inspectable for debugging
 - They follow the same predictable data flow
+
+**Which branch holds a dialog's open state.** The test is the dialog's reach, not its topic:
+
+- **Application-wide UI goes in `ui`.** A confirmation, a modal or an overlay that blocks the whole application is a fact about the screen, even when its subject is one domain entity. "Stop this order?" blocks everything, so its open state is `ui` state.
+- **Local UI may stay in its domain branch.** An element that does not block the application and is not global (an inline expander in a row, a panel inside one screen) can keep its state beside the data it shows.
+
+If the project has no `ui` branch yet, the first application-wide dialog creates it. A missing branch is not a reason to keep the dialog in a domain branch. Only the open state moves: the operation the dialog confirms, and its progress and failure, stay in the domain branch.
+
+Declare each dialog as its own named entry, with its own fields and its own open and close actions. Do not write one generic slot (`ui.dialog = { kind, payload }`): a `kind` field hides which dialogs exist and pushes a lookup into whoever reads it.
+
+```typescript
+// ui/ branch — one declared entry per application-wide dialog
+ui: {
+	dialogs: {
+		cancelOrder: { show: boolean; orderId: string | null };
+		clearCart: { show: boolean };
+	};
+}
+```
+
+The dialog's entry holds only what the screen needs to draw it. The operation it confirms (the request, its progress, its result) stays in the domain branch, started by a listener on the dialog's confirm action.
 
 The **theme** is `ui` state too — `ui.theme: ThemeName` with a `themeChanged` action — rendered by one selector as a class on the App root (`selectThemeClassName(state) → "theme-<name>"`). No component toggles a class on `<html>`; see `building-ripe-components/styled.md` for how the class reaches the CSS.
 

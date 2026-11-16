@@ -34,6 +34,8 @@ What "decide the state composition" means:
 
 If a spec or interview workflow preceded this task, Step 0 is a *read* of those decisions, not a second interview — a spec is a record of decisions already made. If nothing preceded it, Step 0 IS the interview.
 
+**With nobody to ask.** An agent that runs unattended does not stop at Step 0 and does not skip it. It makes each decision above itself, writes each one with its reason in the project's decision log, and lists it in the hand-off as an open owner question. The owner reviews the list later; the work continues meanwhile.
+
 **The `app` branch — for cross-cutting state.** If the answer to "which branch?" is "this doesn't fit any domain entity", the cross-cutting bucket is `app` — state with a session lifecycle that's orthogonal to every domain branch: online status, locale, theme, clipboard intents, session boot status, app-init readiness. Don't put cross-cutting state in `ui` (that's transient view state) or wedge it into a domain branch (wrong owner).
 
 ---
@@ -128,7 +130,7 @@ export const fetchProductsFailure = createAction<FetchProductsFailurePayload>('p
 
 ## Step 4: `<feature>.reducer.ts`
 
-Reducers are storage: they assign payload fields and do mechanical care-taking only (dedupe a push, cascade-delete satellites, re-derive `filteredItems` on mutation). Decisions and API calls belong to listeners (SKILL.md Cardinal Rule 2). The reducer file always declares the branch's `defaultState`.
+Reducers are storage: they assign payload fields and do mechanical care-taking only (dedupe a push, cascade-delete satellites, store the `filteredItems` list a listener computed). Decisions and API calls belong to listeners (SKILL.md Cardinal Rule 2). The reducer file always declares the branch's `defaultState`.
 
 ```typescript
 // store/products/products.reducer.ts

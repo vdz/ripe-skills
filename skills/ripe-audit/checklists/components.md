@@ -37,7 +37,7 @@ rg -n 'className=\{(cn|clsx|classNames)\(' src/components   # className assembly
 rg -n '&\.[a-z-]+\s*\{' src/components --glob '*.styled.tsx'  # class-branching selectors in a styled file
 rg -n '\[data-[a-z-]+(="[^"]*")?\]\s+[A-Za-z&.]' src/components --glob '*.styled.tsx'  # attribute on an ancestor, styling a descendant
 ```
-**False positives:**
+**False positives:** A class a library sets by itself (React Router's `NavLink` adds `.active`) is not a finding; `&.active` on a `NavLink` is allowed.
 - None inside `src/components/`. A `className` that carries only the theme class on the App root (`theme-<name>`) is not a variant.
 - An attribute selector followed by a pseudo-element (`&[data-variant="link"]::after`) is the same element, not a descendant.
 **Fix template:** Put the variant on the element it styles as a `data-*` attribute (`<SkipControlButton data-variant={variant}>`); the styled component branches with `&[data-variant="link"] { … }`. A continuous value crosses as an inline `--_name` property typed by `LocalProperties`. See styled.md.

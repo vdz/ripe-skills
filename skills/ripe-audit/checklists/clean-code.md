@@ -9,7 +9,7 @@ Not Ripe-specific — these are general maintainability heuristics. All `L` seve
 **Severity:** L
 **Heuristics:**
 ```
-find src -name '*.tsx' -o -name '*.ts' | xargs wc -l | awk '$1 > 200 {print $0}'
+find src -name '*.tsx' -o -name '*.ts' | xargs wc -l | awk '$1 > 150 {print $0}'
 ```
 Thresholds (defaults; tune per project's CLAUDE.md if it sets stricter ones):
 - `.tsx` components: > 150 lines → flag.

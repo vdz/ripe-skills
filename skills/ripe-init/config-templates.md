@@ -11,11 +11,13 @@ Replace `PROJECT_NAME` with the actual project name before writing.
   "name": "PROJECT_NAME",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run"
   },
   "dependencies": {
@@ -32,10 +34,14 @@ Replace `PROJECT_NAME` with the actual project name before writing.
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.0",
     "@types/react": "^18.3.0",
+    "@eslint/js": "^9.0.0",
+    "@types/node": "^22.0.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "eslint": "^9.0.0",
     "jsdom": "^28.1.0",
     "typescript": "^5.5.0",
+    "typescript-eslint": "^8.0.0",
     "vite": "^7.3.1",
     "vitest": "^5.0.5"
   }
@@ -89,6 +95,31 @@ Replace `PROJECT_NAME` with the actual project name before writing.
   },
   "include": ["vite.config.ts"]
 }
+```
+
+---
+
+## eslint.config.js
+
+A standalone project lints with this flat config. In a monorepo the root config is the gate (CI lints from the root); keep this file only if the root config does not cover the app. The three rules below are the ones the other Ripe skills rely on: tabs, no type assertions, no unused code.
+
+```js
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+	{ ignores: ['dist', 'coverage'] },
+	js.configs.recommended,
+	...tseslint.configs.recommended,
+	{
+		files: ['**/*.{ts,tsx}'],
+		rules: {
+			indent: ['error', 'tab', { SwitchCase: 1 }],
+			'@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'never' }],
+			'@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+		},
+	},
+);
 ```
 
 ---

@@ -53,7 +53,7 @@ export function App() {
 	// ═══ BRIDGE: Router → Store ═══
 	useEffect(() => {
 		dispatch(setLocation({ location }));
-	}, [location]);
+	}, [dispatch, location]);
 
 	// ═══ RETURN ═══
 	return (

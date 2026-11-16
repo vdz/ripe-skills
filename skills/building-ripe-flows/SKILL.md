@@ -66,6 +66,8 @@ All carry a `flowId`. Defined once in `store/flows/flows.actions.ts` — never g
 
 ## Canonical File Layout
 
+The engine's six files are in [engine.md](engine.md), ready to copy. The app's first journey copies them into `src/store/flows/` unchanged; do not write an engine from this description, and do not rename its actions, selectors or statuses.
+
 ```
 src/store/flows/                 # the generic engine — plumbing, NO listeners, edited per-feature ONLY to declare a flow
 ├── flows.actions.ts             # the engine actions, defined once
@@ -110,6 +112,8 @@ The model has two altitudes. `[contract-only]` is a **tag, not a "secondary" sig
 
 | What you're doing | Read |
 |---|---|
+| Adding the app's first journey (no `src/store/flows/` yet), or checking an engine name | [engine.md](engine.md) |
+| Making a journey survive a refresh | [engine.md → Surviving a Refresh](engine.md#surviving-a-refresh) |
 | Building a new flow feature end-to-end (declare → utils → listener → steps → journey → wiring) | [creating-a-flow.md](creating-a-flow.md) |
 | Renovating a legacy config-driven wizard into code (Stage-1 behaviour-preserving) | [renovating-a-flow.md](renovating-a-flow.md) |
 | Writing or extending the brain (routing, guards, async intake, retry, sub-flow resume) | [the-brain-listener.md](the-brain-listener.md) |
@@ -159,6 +163,7 @@ Flow Feature Progress:
 
 | Document | When to read | What's covered |
 |---|---|---|
+| [engine.md](engine.md) | First journey in an app; a journey that survives a refresh | The six engine files to copy unchanged, typing step data, the persistence recipe |
 | [creating-a-flow.md](creating-a-flow.md) | Building a flow end-to-end | Step 0 (human decision), the file-by-file walkthrough (declare → utils → listener → R2 → components → wiring), linear vs branching |
 | [renovating-a-flow.md](renovating-a-flow.md) | Converting a legacy config-driven wizard, behaviour-preserving | The Stage-1 loop, per-dimension step resolution, the skip-predicate inversion, user-skip vs gate-skip, quirk reproduction, parity verification |
 | [the-brain-listener.md](the-brain-listener.md) | Writing the listener that decides transitions | The brain's anatomy, the `switch(currentStep)` pattern, guards, async intake, retry, sub-flow resume, the advance trigger, the inert-vs-disruptive guard rule |

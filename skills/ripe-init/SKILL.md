@@ -34,6 +34,7 @@ Create these files; the scaffold is done when every entry exists.
 - [ ] `package.json` — see config-templates.md
 - [ ] `tsconfig.json` — see config-templates.md
 - [ ] `tsconfig.node.json` — see config-templates.md
+- [ ] `eslint.config.js` — see config-templates.md
 - [ ] `vite.config.ts` — see config-templates.md
 - [ ] `src/vite-env.d.ts` — see config-templates.md
 - [ ] `src/setupTests.ts` — see config-templates.md
@@ -108,12 +109,12 @@ Create these files; the scaffold is done when every entry exists.
 
 ## After Creating All Files
 
-Run `npm install`, `npm run typecheck` and `npm test`. The scaffold is done when typecheck and tests are green.
+Run `npm install`, `npm run typecheck`, `npm run lint` and `npm test`. The scaffold is done when typecheck, lint and tests are green.
 
 Tell the user:
 
 ```
-Scaffold complete — typecheck and tests are green. To start:
+Scaffold complete — typecheck, lint and tests are green. To start:
 
   npm run dev
 ```

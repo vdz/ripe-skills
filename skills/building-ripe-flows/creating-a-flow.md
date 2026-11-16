@@ -31,6 +31,11 @@ Decide, in writing:
 - **What each step produces.** The intake each step writes (`data[stepId]`) and the decisions downstream read. This is R1.
 - **Is there an R2 conclusion?** A derived summary or state read outside the flow? Only that earns a feature reducer (cardinal rule #4). Most flows have none. Run it past the simplicity gate — see [flow-state-model.md](flow-state-model.md).
 - **How does it start?** From a route (the common case) — the brain starts the seeded flow on `setLocation` if idle.
+- **Is it a journey about one entity?** ("Review *this* order", `/orders/:orderId/review/…`.) See [One Journey per Entity](#one-journey-per-entity) below.
+- **Must it survive a refresh?** If yes, it uses the persistence recipe in [engine.md](engine.md#surviving-a-refresh).
+
+**With nobody to ask.** An agent that runs unattended does not stop at Step 0 and does not skip it. It makes each decision above itself, writes each one with its reason in the project's decision log, and lists it in the hand-off as an open owner question. The owner reviews the list later; the work continues meanwhile.
+
 - **Any preconditions?** Permission, a hardware toggle, a reachable network — those become gate *steps* placed before the step they guard. See [gates-and-preflight.md](gates-and-preflight.md).
 
 Present the step list + branch sketch to the owner. Get explicit approval. Only then start Steps 1–6.
@@ -38,6 +43,33 @@ Present the step list + branch sketch to the owner. Get explicit approval. Only 
 The worked example below is `troubleshoot` (Device Doctor) — a full-checkup diagnostic with a triage fork, a focused-run skip, an async-intake subsystem, a connectivity guard, a cleanup sub-flow, and a derived report.
 
 ---
+
+## One Journey per Entity
+
+A journey can be about one entity: review this order, triage this report (`/orders/:orderId/review/…`). The flow is still declared once, and only one run of it exists at a time. There is no flow instance per entity.
+
+- The entity's id is intake: the route-start listener writes it into the feature's state (or the first step's `data`) when it starts the flow.
+- The route-start rule changes from "start if idle" to "start if idle, or if the flow is for a different entity":
+
+```typescript
+// route-start for a journey about one order
+{
+	actionCreator: setLocation,
+	effect: (action, api) => {
+		if (!setLocation.match(action)) return;
+		const orderId = matchReviewPath(action.payload.location.pathname);
+		if (orderId === null) return;
+		const status = selectFlowStatus(api.getState(), FLOW_ID);
+		const sameOrder = selectReviewOrderId(api.getState()) === orderId;
+		if (status === 'active' && sameOrder) return;              // re-applying the URL resets nothing
+		api.dispatch(reviewOpened({ orderId }));                    // record which order this run is for
+		api.dispatch(flowStart({ flowId: FLOW_ID }));               // replaces a run for another order
+	},
+},
+```
+
+- Starting the journey for a second entity replaces the unfinished run for the first. Say so in the decision log. If the product needs several open at once, that is an owner decision and an engine change, not something a feature adds on its own.
+- A saved copy ([engine.md → Surviving a Refresh](engine.md#surviving-a-refresh)) stores the entity id with the flow, and the boot drops it when the URL names a different entity.
 
 ## Step 1: Declare the Flow — Literally, in the Flows Reducer
 

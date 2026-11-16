@@ -6,6 +6,7 @@
 
 **Rule source:** building-ripe-store/SKILL.md cardinal rule #2 + listeners.md → "What CAN live in a reducer vs what CAN'T"
 **Severity:** H
+**Counts as a decision:** a guard that ignores an action because of a phase, a status or an attempt number (`if (state.x.phase !== 'confirming') return;`), including a stale-attempt guard; and a late-answer guard: the reducer skips a payload older than what it holds (`incoming.updatedAt < existing.updatedAt`) or one for a different entity than the open one (`action.payload.runId !== state.runId`). The heuristic's regex does not find these: read each reducer's early returns. The listener decides whether the action counts. **Does not count:** a null guard on the entity being written, a dedupe of an ID in a collection, a cascade-delete, assigning a `filteredItems` list the listener dispatched.
 **Heuristics:**
 ```
 rg -nU 'addCase\([^)]+,\s*\(state[^)]*\)\s*=>\s*\{[^}]*\bif\b' src/store
@@ -17,7 +18,7 @@ For each hit, READ the surrounding case. Apply the test:
 - Dedupe (`if (!items.includes(id)) items.push(id)`) — mechanical care-taking.
 - Cascade-delete (`if (state.activeId === deleted) state.activeId = null`) — mechanical care-taking.
 - Null guard (`if (existing) state.byId[id] = {...existing, ...patch}`) — mechanical care-taking.
-- Re-derive `filteredItems` on mutation — mechanical care-taking (cache-on-mutation rule).
+- Assigning a `filteredItems` list that a listener computed and dispatched. (A reducer that filters, searches or sorts by itself, `state.filteredItems = applyFilter(…)`, is a finding: which items match is the listener's decision.)
 **Fix template:** Split into two named actions; the listener dispatches the appropriate one based on `getState()`. See listeners.md "What CAN live in a reducer".
 
 ---
@@ -152,7 +153,7 @@ Then READ each hit. A `types.ts` that aliases, re-exports or `Pick`s a client ty
 - `lib/modules/**` holding the deep client that an `api/` file fronts.
 - A client that is not a service boundary: a UI library's prop types, a platform typing like `MediaStreamConstraints`.
 - A name that only matches the pattern: `export type SearchResult = TutorialSummary` aliases the app's own type, not a client's.
-**Fix template:** Declare the type in the branch's `types.ts` in its own terms (a const object + derived union for any closed set), add a private `toX(clientValue): X` formatter in the api file, and return its result. Retype the non-api test fixtures as the branch's types.
+**Fix template:** Declare the type in the branch's `types.ts` in its own terms (a const object + derived union for any closed set), add a `toX(clientValue): X` formatter in the api file, and return its result. Retype the non-api test fixtures as the branch's types.
 
 ---
 

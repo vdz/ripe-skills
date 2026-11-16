@@ -193,6 +193,8 @@ No theme import. No interpolation. Pure CSS that happens to use variables.
 
 A variant — size, intent, density, runtime state — is a `data-*` attribute on the element it styles. The JSX sets it; the styled component branches on it with an attribute selector. **No transient props, and no `className` assembly with a `cn()` helper either** — a class string built at render is a second variant vocabulary the styled file has to be read alongside.
 
+A class a library sets by itself is not a variant you assembled. React Router's `NavLink` adds `.active` and sets `aria-current="page"` on the active link: style it with either `&.active` or `&[aria-current="page"]`.
+
 ```typescript
 // In .styled.tsx
 export const ActionBarButton = styled.button`

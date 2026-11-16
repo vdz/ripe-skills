@@ -634,6 +634,24 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 - **The reducer's `if (existing)` guard is fine** per cardinal rule #2: it's a data-invariant null check, not a business decision.
 - **When to use rollback** — when failure has user-visible consequences (form re-prompts, retry buttons, "couldn't save" UI). When NOT — fire-and-forget telemetry, analytics, background sync where the user neither sees nor cares about server failures.
 
+### Snapshot, or a state that says "in between"
+
+The state must say what is true in the application. Choose by asking whether the wait is a real state of the entity:
+
+- **The wait is a real state: declare it.** An approval being decided, an order being cancelled, a payment being confirmed: while the server has not answered, the entity is neither as it was nor as it will be. Give it that status (`deciding`, `cancelling`) and keep it in the store. A selector decides what the screen shows (hide it, or show it as busy). On a refusal the listener sets the status back; on success, or when another event removes the entity first, it leaves through the normal path. Nothing is put back, so nothing dead can return. Choose this whenever another event can change or remove the entity during the wait, or when the state is saved and restored.
+- **The wait is not a state anyone needs: snapshot.** Renaming an item, toggling a setting: the new value is simply shown early and nothing else writes the entity meanwhile. Use the rollback pattern above. Before the listener restores the snapshot it checks that the entity is still there and still carries the optimistic value; if another event changed or removed it, the listener restores nothing and only reports the failure.
+
+```typescript
+// in-between state: the approval stays in the store while it is decided
+dispatch(approvalDeciding({ approvalId }));                       // status: 'deciding'
+const result = await decideApproval(approvalId, decision);
+if (!result.ok) {
+	// expected: the run was stopped first; its event has already removed the approval
+	if (result.reason !== 'run_stopped') reportFailure('approvals/decide', result.reason);
+	dispatch(approvalDecisionRefused({ approvalId, reason: result.reason }));   // status back to 'pending' if it is still there
+}
+```
+
 ## Error Handling
 
 Always handle errors — report, then dispatch a failure action; never let them fail silently. Which call to make, which reasons are expected outcomes, and why the report comes first: [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
@@ -828,10 +846,9 @@ Reducers handle data mapping + low-level data maintenance. They never decide bus
 	if (state.activeShorthand === shorthand) state.activeShorthand = null;
 })
 
-// Re-derive filteredItems on mutation (cache-on-mutation rule)
-.addCase(setFilter, (state, action) => {
-	state.filter = action.payload.filter;
-	state.filteredItems = applyFilter(state.items, state.byId, state.filter);
+// Store the filtered list a listener computed (the reducer never filters)
+.addCase(productsFiltered, (state, action) => {
+	state.filteredItems = action.payload.filteredItems;
 })
 
 // Defensive null guard — entity may not be in byId at action time
@@ -840,6 +857,42 @@ Reducers handle data mapping + low-level data maintenance. They never decide bus
 	const existing = state.byId[shorthand];
 	if (existing) state.byId[shorthand] = { ...existing, ...patch };
 })
+```
+
+**A repeated event from a live feed is dropped by the listener.** A socket or a push channel can deliver the same event twice (after a reconnect, for example). Recognising "I have already applied this event" and dropping it is the job of the listener that receives the feed: it compares the event's sequence number or id with what the store has seen and returns before it dispatches anything. The dedupe above is a different thing: it keeps one collection free of a repeated ID whatever action arrives, and it stays in the reducer.
+
+```typescript
+// the feed's listener: drop an event the store has already applied
+effect: (action, { dispatch, getState }) => {
+	const { event } = action.payload;
+	if (event.sequence <= getState().feed.lastSequence) return;   // a replay
+	dispatch(feedEventSeen({ sequence: event.sequence }));
+	dispatch(orderChanged({ order: event.order }));
+},
+```
+
+**A fast feed needs a recorded choice.** A live feed can send many events a second, and each dispatch is a store write and a render. The feed's listener does one of two things, and the project's decision log says which and why:
+
+- **Dispatch every event.** Right when the feed is slow, or when each event must show at once.
+- **Collect and dispatch one batch per interval.** The listener keeps the events that arrive within the interval and dispatches them together in one action; the reducer applies the batch in order. The interval is a reducer default (`feed.batchWindowMs`), like a search debounce, not a constant in the listener.
+
+Neither is the default. Choose by the feed's rate; an unrecorded choice is the mistake.
+
+**A late answer is dropped by the listener too.** Two cases are the same decision as a replay. An update that is older than what the store holds (a snapshot read before a later event landed) is not written over the newer one. A result for a screen the customer has left (the trace of order A arriving after they opened order B) is not written at all. In both, the listener that receives the answer reads the store, compares, and returns before it dispatches. The reducer does not carry an `if (incoming.updatedAt < existing.updatedAt) return;` or an `if (action.payload.orderId !== state.orderId) return;`.
+
+```typescript
+// the listener that receives an order update: keep the newer report
+effect: (action, { dispatch, getState }) => {
+	const { order } = action.payload;
+	const held = selectOrder(getState(), order.id);
+	if (held && order.updatedAt < held.updatedAt) return;   // older than what we hold
+	dispatch(orderChanged({ order }));
+},
+
+// the listener that loads a screen: drop a result for a screen the customer left
+const result = await getOrderTrace(orderId);
+if (selectOpenOrderId(getState()) !== orderId) return;      // they moved on
+dispatch(traceLoaded({ orderId, steps: result.steps }));
 ```
 
 **❌ Not allowed in reducer — business decisions:**
@@ -866,12 +919,21 @@ Reducers handle data mapping + low-level data maintenance. They never decide bus
 // ✅ instead: listener dispatches either incrementCartItemQuantity or addCartItem
 //    based on getState() — reducer cases stay pure assignment.
 
+// ❌ Phase or status guard — the reducer ignores an action that arrived at the wrong moment
+.addCase(clearCartConfirmed, (state) => {
+	if (state.clearing.phase !== 'confirming') return;          // ← decision: "should this confirm count?"
+	state.clearing.phase = 'clearing';
+})
+// ✅ instead: the listener on the confirm click reads the phase with getState() and dispatches
+//    clearCartStarted only when it counts (a double click, a stale attempt and a late answer
+//    all stop there). The reducer applies clearCartStarted without looking.
+
 // ❌ Async work
 .addCase(fetchDemos, async (state) => {
 	state.items = await fetch('/demos');
 })
 ```
 
-**Rule of thumb:** if the guard asks "is this data in a consistent state?" → reducer. If it asks "should this happen?" → listener.
+**Rule of thumb:** if the guard asks "is this data in a consistent state?" → reducer. If it asks "should this happen?" → listener. A reducer never ignores an action because of a phase, a status, an attempt number, or because its payload is older than, or for a different entity than, what the state holds: if an action should not count, the listener does not dispatch it. The null guard (`if (existing)`) stays allowed, because it only avoids writing to something that is not there.
 
 Keep reducer logic to a minimum either way. Dedupe and cascade-delete are acceptable but not free — they widen the reducer's surface area, so use them only when the invariant they protect is genuinely the reducer's responsibility.

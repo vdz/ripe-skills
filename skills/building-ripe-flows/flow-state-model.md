@@ -26,7 +26,9 @@ A flow's declaration in `flows.reducer.ts` starts every flow with `data: {}`. Th
 
 **R2 — feature conclusions.** An *optional* feature branch, existing only for feature-specific state that is **not** step intake: derived conclusions, summaries, or state consumed outside the flow. `troubleshoot.report` — derived by `buildReport(flow.data)` on reaching `summary` — is R2. Raw intake stays in R1.
 
-> **Known gap — no teardown or persistence.** Neither home is pruned when a flow finishes: `flowDone` flips `status` but the instance (and its `data`) stays in `flows.byId` for the session, and nothing persists across reloads. Both are deferred by design — the answer, if ever needed, is a thin interpreter layered on top, never a core retrofit. Don't build teardown or persistence into a feature to compensate.
+> **No teardown.** Neither home is pruned when a flow finishes: `flowDone` flips `status` but the instance (and its `data`) stays in `flows.byId` for the session. Don't build teardown into a feature to compensate; `flowStart` clears `data` on the next run.
+>
+> **Persistence is the store's, not the engine's.** The engine saves nothing. A journey that must survive a refresh is saved by a listener through an `api/` front and read back by the boot as `preloadedState`: [engine.md → Surviving a Refresh](engine.md#surviving-a-refresh).
 
 ## The Boundary Test
 

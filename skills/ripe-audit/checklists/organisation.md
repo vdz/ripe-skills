@@ -33,8 +33,9 @@ find src/store -name '*.brain.ts' -o -name '*.definition.ts' -o -name '*.config.
 **Heuristics:**
 ```
 rg -l 'from "react"|from .react.' src --glob '*.tsx' --glob '!src/components/**' --glob '!src/main.tsx' --glob '!**/__tests__/**'
-ls -d src/* | rg -v 'assets|components|config\.ts|lib|store|main\.tsx|window\.d\.ts|vite-env'
+ls -d src/* | rg -v 'assets|components|config\.ts|lib|shared|store|router|setupTests\.ts|main\.tsx|window\.d\.ts|vite-env'
 ls src/lib   # expect exactly utils/ and modules/
+ls src/shared 2>/dev/null   # if present, expect exactly api/
 ```
 **False positives:** `src/main.tsx`, `src/window.d.ts`, `src/vite-env.d.ts`.
 **Fix template:** Move components under `components/` (grouping folders allowed: `diagnostics/`, `primitives/`); pure helpers to `lib/utils/`; deep implementations behind an api function to `lib/modules/`; a stray `modules/`, `utils/`, `dtl/`, `branding/` or `views/` at the top of `src` disappears.

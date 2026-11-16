@@ -18,7 +18,7 @@ Every action that carries data has a payload `interface` in `types.ts`. Even sin
 See [action-payloads.md](action-payloads.md) for the full rationale and naming conventions.
 
 **2. Reducers handle data mapping and low-level data maintenance — never business decisions.**
-Reducers MAY: assign payload fields to state slots; maintain collection invariants (dedupe a push, cascade-delete an entity's satellites within the same branch, re-derive `filteredItems` on mutation); use a small `if` for those invariants. Reducers MAY NOT: make API calls, decide which *action* to take based on state (listener's job), hold business decisions ("is this user an admin?", "should this transition fire a side effect?"). The test: a guard that protects a data invariant → reducer. A guard that gates a business outcome → listener. Keep reducer logic to a minimum either way. See [listeners.md → What CAN live in a reducer vs what CAN'T](listeners.md#what-can-live-in-a-reducer-vs-what-cant) for worked examples.
+Reducers MAY: assign payload fields to state slots; maintain collection invariants (dedupe a push, cascade-delete an entity's satellites within the same branch, store the `filteredItems` list a listener dispatches (the listener filters, never the reducer)); use a small `if` for those invariants. Reducers MAY NOT: make API calls, decide which *action* to take based on state (listener's job), hold business decisions ("is this user an admin?", "should this transition fire a side effect?"). The test: a guard that protects a data invariant → reducer. A guard that gates a business outcome → listener. A reducer never ignores an action because of a phase, a status or an attempt number (`if (state.status === 'saving') return;`), nor because the payload is late: older than what the state holds, or for an entity the screen has left (`if (incoming.updatedAt < existing.updatedAt) return;`): if an action should not count, the listener does not dispatch it. Keep reducer logic to a minimum either way. See [listeners.md → What CAN live in a reducer vs what CAN'T](listeners.md#what-can-live-in-a-reducer-vs-what-cant) for worked examples.
 
 **3. Collections use the dual structure.**
 `items: string[]` for order + `byId: Record<string, T>` for O(1) lookup. Never one without the other. See [state-shape.md](state-shape.md) for the canonical pattern and the optional `filteredItems` projection.
@@ -100,6 +100,8 @@ src/
 │   ├── utils/      pure helpers: a value in, a value out, no I/O (structured by concern)
 │   └── modules/    deep implementations that talk to the outside world (bridge, codec, mock flags)
 ├── main.tsx        createAppRouter() → makeStore(router, restoreFrom(await readSavedSession())) → <Provider>
+├── shared/
+│   └── api/        api functions that more than one branch calls, each with its formatter in the same file
 └── store/          as above
 ```
 

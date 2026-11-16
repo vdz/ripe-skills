@@ -50,7 +50,7 @@ Two kinds of listener guard *differently* — pasting `isMine` there is a bug:
 
 | # | Listener | Trigger | Job |
 |---|---|---|---|
-| 1 | route-start | `setLocation` | `flowStart` the seeded flow if idle |
+| 1 | route-start | `setLocation` | `flowStart` the seeded flow if idle (a journey about one entity also restarts for a different entity: [creating-a-flow.md](creating-a-flow.md#one-journey-per-entity)) |
 | 2 | **the routing brain** | `flowNext` | `switch(currentStep)` → decide → `flowSetCurrent` |
 | 3 | positional back | `flowBack` | `flowSetCurrent(prevStep(flow))` |
 | 4 | async intake on entry | `isAnyOf(flowStart, flowSetCurrent)` | run a step's probe, write the result via `setStepData`, maybe auto-advance |

@@ -11,6 +11,7 @@
 ## Contents
 - The one idea: a gate is an ordinary step
 - The gate machine is a listener
+- The same machine outside a flow
 - A gate never concludes, never times out, never auto-fails
 - The Gatehouse family: Doorman and Switchboard
 - Gate vs verdict-bearing test
@@ -112,6 +113,15 @@ Two first-class knobs, both read by the listener:
 
 - **Strictness**: `required` (default; a blocked gate holds the journey) or `advisory`. An advisory gate's blocked screen offers "Continue anyway", which dispatches its own named action (`cameraPermissionBypassRequested`); a step-guarded listener turns it into `flowNext`.
 - **Polarity**: `on` / `off` (gate that a toggle is on, or that it is off).
+
+## The Same Machine Outside a Flow
+
+A precondition is not always part of a journey: a settings screen has a toggle that needs a browser permission. The machine is the same and still runs in a listener; only the flow parts drop out.
+
+- The status (`probing | blocked | satisfied`) is a field in the feature's own branch, not `flows.data`.
+- The trigger is the feature's own action (the toggle turned on), not `flowStart`/`flowSetCurrent`.
+- Satisfied means the listener dispatches the feature's next action, not `flowNext`.
+- Probe, request at most once, blocked, and a named re-check action that probes and never requests: all unchanged. The probe and the request are `api/` functions, and the component renders the status and dispatches.
 
 ## A Gate Never Concludes, Never Times Out, Never Auto-fails
 
