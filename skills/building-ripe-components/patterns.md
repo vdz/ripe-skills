@@ -188,7 +188,7 @@ The standard cases that LOOK like local state:
 |---|---|
 | "Is this field being edited?" | `current.editing: { field, draft } \| null` |
 | "What has the user typed since clicking into the field?" | Same — `current.editing.draft` |
-| "Is this popover / disclosure open?" | `ui.openPanel` (one open at most, closed on every step change) |
+| "Is this popover / disclosure open?" | one declared field beside the data it belongs to (`runs.filterMenuOpen`), with its own open and close actions; an application-wide blocking dialog is `ui.dialogs.<name>: { show }`. Never one generic "which panel" slot |
 | "What's the active tab?" | `ui.activeTab` |
 | "Which theme is on?" | `ui.theme`, rendered as `theme-<name>` on the App root |
 | "Is the check in its explainer or running?" | the check's `phase` in its branch, reset on step entry |

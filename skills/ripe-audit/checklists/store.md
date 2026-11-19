@@ -11,13 +11,15 @@
 ```
 rg -nU 'addCase\([^)]+,\s*\(state[^)]*\)\s*=>\s*\{[^}]*\bif\b' src/store
 ```
+The search finds only an `if` on the case's first lines. Also read every case that receives a loaded list or a server answer: a case that keeps what state already holds over the incoming payload without an `if` (`existing[id] ?? incoming`, `Math.max(state.seq, payload.seq)`) is the same late-answer decision.
 For each hit, READ the surrounding case. Apply the test:
-- "Is this mechanical care-taking of the stored data?" → OK (dedupe push, cascade delete, defensive null check, re-deriving a cached list)
+- "Is this mechanical care-taking of the stored data?" → OK (dedupe push, cascade delete, defensive null check, assigning a list the listener computed)
 - "Should this happen?" → H (a decision; it belongs in a listener, and the reducer only assigns)
 **False positives:**
 - Dedupe (`if (!items.includes(id)) items.push(id)`) — mechanical care-taking.
 - Cascade-delete (`if (state.activeId === deleted) state.activeId = null`) — mechanical care-taking.
 - Null guard (`if (existing) state.byId[id] = {...existing, ...patch}`) — mechanical care-taking.
+- Clean-up that follows the item just stored (`if (approval.status !== 'pending') delete state.notes[id]`): the action is applied in full and the `if` only removes leftovers that belonged to the old value — mechanical care-taking.
 - Assigning a `filteredItems` list that a listener computed and dispatched. (A reducer that filters, searches or sorts by itself, `state.filteredItems = applyFilter(…)`, is a finding: which items match is the listener's decision.)
 **Fix template:** Split into two named actions; the listener dispatches the appropriate one based on `getState()`. See listeners.md "What CAN live in a reducer".
 
@@ -72,7 +74,7 @@ Then read the payload interface definition; flag if it has a single `boolean` fi
 ```
 rg -n 'export const select\w+\s*=\s*\([^)]*state[^)]*\)\s*=>' src/store | rg '(\.map|\.filter|\.slice|\.sort|\.reduce|\{[^}]+:)'
 ```
-For each hit, check whether the selector is wrapped in `createSelector(...)` somewhere above.
+For each hit, check whether the selector is wrapped in `createSelector(...)` somewhere above. Separately: a selector, memoised or not, that filters, searches or sorts the list a view iterates is a finding under this check — that list is `filteredItems`, computed by a listener and stored (state-shape.md → Pre-computed Projections). Resolving keys to items (`filteredItems.map((id) => byId[id])`) is fine.
 **False positives:**
 - Selectors that return a primitive (number, string, boolean) — including `.filter(...).length`, `.map(...).join(',')`, `.some/.every/.includes`.
 - Selectors that return an existing slice reference (`state.x.y` — no `.map`/`.filter`/etc.).
@@ -124,13 +126,13 @@ rg -n 'dispatch\(\w+\(\{\s*(demo|product|order|user):' src/store src/components
 **Heuristics:**
 ```
 rg -n 'fetch\(|getUserMedia|enumerateDevices|localStorage|sessionStorage|postMessage|navigator\.clipboard|window\.mce' src \
-  --glob '!src/store/*/api/**' --glob '!src/lib/modules/**' --glob '!**/__tests__/**'
+  --glob '!src/store/*/api/**' --glob '!src/shared/api/**' --glob '!src/lib/modules/**' --glob '!**/__tests__/**'
 ```
 Then, for each `api/` function, confirm its callers are listeners (`rg -n "from '@/store/<branch>/api" src` — hits in `src/components` are findings unless the import is a *read* of an already-open hardware handle, e.g. `cameraStream(step)` in a DOM-attach atom).
 **False positives:**
 - `lib/modules/**` — the deep implementation an `api/` function fronts.
 - `config.ts` reading `import.meta.env` — that is its job (see STORE-M-ENV-OUTSIDE-CONFIG).
-**Fix template:** Move the call into `store/<branch>/api/<verb><Thing>.ts`, return an honest result union (`SendResult`), call it from the branch's listener. See api.md.
+**Fix template:** Move the call into `store/<branch>/api/<verb><Thing>.ts` (or `src/shared/api/` when more than one branch calls it), return an honest result union (`SendResult`), call it from the branch's listener. See api.md.
 
 ---
 
@@ -142,7 +144,7 @@ Then, for each `api/` function, confirm its callers are listeners (`rg -n "from 
 ```
 # client packages imported outside api/ (adjust the package pattern to the app's clients)
 rg -n "from ['\"][^'\"]*(api-client|-sdk|/generated|graphql)[^'\"]*['\"]" src \
-  --glob '!src/store/*/api/**' --glob '!src/lib/modules/**'
+  --glob '!src/store/*/api/**' --glob '!src/shared/api/**' --glob '!src/lib/modules/**'
 # state types aliased from response shapes
 rg -n "(Result|Response|Fragment|Query|Dto)\b" src/store --glob '**/types.ts'
 # an api function that returns the client's value without formatting it (matches a variable named `response`; READ the rest)
@@ -220,21 +222,85 @@ Confirm with `rg -n -B 3 -A 3` around a hit when the pairing isn't obvious from 
 **False positives:**
 - A `catch` that only rethrows, or only returns on `TaskAbortError` (the listener was cancelled, which is the listener API working as designed).
 - A failure action dispatched by the flow engine or another branch's listener that already reported the same failure. Report once, at the call site that received the failure.
-- A report reached through a helper in the same branch (`reportAndFail(...)`): read the helper; it counts if it calls a report function from the branch's `api/monitoring.ts`.
-**Fix template:** Report, then dispatch. Add `store/<branch>/api/monitoring.ts` re-exporting the calls the branch uses (`export { reportError, reportFailure } from '@/lib/modules/monitoring';`). In a `catch`, call `reportError('<branch>/<listener>', err)` before the failure dispatch. On an `{ ok: false, reason }` answer, call `reportFailure('<branch>/<listener>', result.reason)` before it. When this call site plans for that reason (the user cancelled, the device is ineligible, validation failed), it is an expected outcome: leave it unreported and end the dispatch line with `// expected: <reason>`. See [building-ripe-store → Reporting failures](../../building-ripe-store/SKILL.md#reporting-failures).
+- A report reached through a helper in the same branch (`reportAndFail(...)`): read the helper; it counts if it calls a report function from `src/shared/api/monitoring.ts`.
+**Fix template:** Report, then dispatch. Import the report calls from `@/shared/api/monitoring` (the one front over the seam; a per-branch `api/monitoring.ts` copy is itself a finding). In a `catch`, call `reportError('<branch>/<listener>', err)` before the failure dispatch. On an `{ ok: false, reason }` answer, call `reportFailure('<branch>/<listener>', result.reason)` before it. When this call site plans for that reason (the user cancelled, the device is ineligible, validation failed), it is an expected outcome: leave it unreported and end the dispatch line with `// expected: <reason>`. See [building-ripe-store → Reporting failures](../../building-ripe-store/SKILL.md#reporting-failures).
+
+---
+
+## STORE-M-REPORT-NO-DISPATCH — A listener reports a failure and dispatches nothing
+
+**Rule source:** building-ripe-store/SKILL.md → "Reporting failures", rule 1 (every report is followed by a failure action)
+**Severity:** M — state never learns of the failure; a status stays `loading` or a step stays `checking` forever
+**Heuristics:**
+```
+rg -n -A 4 '\breport(Error|Failure|Unexpected)\(' src/store --glob '*.listener.ts'
+```
+For each report call, read on to the end of its block. It passes when a `dispatch(` of a failure action (or of an action that ends the wait) follows before the block returns. A report followed only by `return`, a comment or the closing brace is a finding.
+**False positives:** a helper that reports and dispatches in one call (`reportAndFail(...)`): read the helper.
+**Fix template:** Add a failure action for the operation, dispatch it after the report, and give it a reducer case that ends the wait and stores the error. There is no "report only" exception.
+
+---
+
+## STORE-M-SECOND-COPY — State holds a second copy of an item
+
+**Rule source:** building-ripe-store/state-shape.md → "One source of truth, and the structures that assist it"
+**Severity:** M — two writers for one fact; the copy goes stale when the source changes
+**Heuristics:** no grep finds this. Read every branch's `types.ts` and every `setStepData` call beside the collections in `byId`:
+- A state field or step-data field typed as an item (`run: Run`, `agent: Agent`) or as an array of items, in a branch that does not own that collection.
+- Fields that repeat an item's fields beside its key (`runId` with `runStatus`, `spendUsd`, `steps`).
+- An assisting structure (`items`, an index, `filteredItems`) that a reducer does not update in the same case that adds or removes the item in `byId`.
+**False positives:**
+- A draft the user is editing before it is saved (it is not yet an item anywhere).
+- A value frozen on purpose and named so (`limitAtStart`), with the reason in a comment.
+- A snapshot held by a listener in a local variable for a rollback; it is not state.
+**Fix template:** Store the key. Read the item through the owning branch's selector. Update `items` and every index in the reducer case that changes `byId`.
+
+---
+
+## STORE-H-RESTORE-UNCHECKED — A rollback restores a snapshot without a check
+
+**Rule source:** building-ripe-store/listeners.md → "Optimistic Updates with Rollback" and "Snapshot, or a state that says 'in between'"
+**Severity:** H — an update that arrived during the wait (a feed event, a second edit) is overwritten with stale data
+**Heuristics:**
+```
+rg -n 'getOriginalState\(\)|const (before|original|previous|snapshot)\b' src/store --glob '*.listener.ts'
+```
+For each hit, find where the snapshot is dispatched back (a `catch`, an `{ ok: false }` branch). It passes when the listener first checks that state still holds what this listener wrote (the entry it wrote is still there by reference, or the declared in-between status is still set) and skips the restore otherwise. A wait that is a declared state (`deciding`, `saving`) with no snapshot passes.
+**False positives:** `getOriginalState()` used only to tell a new item from a repeat, with nothing restored.
+**Fix template:** In the listener, before dispatching the failure: `const untouched = getState().x.byId[id] === written;` and restore only when `untouched`. Or declare the wait as a state and drop the snapshot.
+
+---
+
+## STORE-M-API-DUPLICATE — An api function or formatter written twice
+
+**Rule source:** building-ripe-store/api.md → "One operation, one api function, one formatter. Never copied."
+**Severity:** M
+**Heuristics:**
+```
+rg -n "from '@/store/\w+/api/" src/store --glob '!**/__tests__/**'
+ls src/store/*/api src/shared/api
+```
+- First search: an import of another branch's `api/` is a finding (the function belongs in `src/shared/api/`). A branch importing its own `api/` by alias is fine.
+- Then read the api files side by side: two files that call the same service operation, or two functions that build the same request or format the same shape, are one finding citing both.
+- A per-branch `api/monitoring.ts` is a finding: the one front is `src/shared/api/monitoring.ts`. So is a per-feature `api/journeyStorage.ts`: the one front is `src/shared/api/journeyStorage.ts`.
+- A formatter exported from one api file and imported by another is a finding: the operations that share the shape belong in one file.
+**False positives:** two operations that return the same shape and already share one file with one formatter (one branch: in its `api/`; several branches: `src/shared/api/<entity>.ts`, the subscription included).
+**Fix template:** Keep one function and one formatter in one file. Move it to `src/shared/api/` when a second branch calls it; callers that need a different wrapper shape the result themselves.
 
 ---
 
 ## OK — Sections to verify and report compliant
 
-- Every network/platform call lives in `store/<branch>/api/` and is called from a listener → "OK — api grep clean, N api modules, all callers listeners"
+- Every network/platform call lives in `store/<branch>/api/` or `src/shared/api/`, no api function or formatter is written twice, and each is called from a listener → "OK — api grep clean, N api modules, all callers listeners"
 - Service-client types imported under `store/*/api/` only; every state type declared in its branch's `types.ts` → "OK — client types stop at api/, N formatters"
-- Every listener `catch` and failure dispatch reports first or is marked `// expected: <reason>` → "OK — N/N failure sites reported or marked expected"
+- Every listener `catch` and failure dispatch reports first or is marked `// expected: <reason>`, and every report is followed by a failure dispatch → "OK — N/N failure sites reported or marked expected, N/N reports dispatch"
 - `import.meta.env` read in `config.ts` only → "OK — one env reader"
 - No reducer case assigns `params` or a journey knob; no `resolve<X>Params()` anywhere → "OK — parameters declared in `initialState` only"
 - No `as` assertions in `src` → "OK — 0 casts (as const excepted)"
 - All `createAction` payloads have named-field interfaces → "OK — N/N data-bearing actions follow payload-as-interface"
 - All reducers' `if` guards are mechanical care-taking (no decisions) → "OK — N reducer guards are all mechanical care-taking"
-- All derived selectors wrapped in `createSelector` → "OK — N/N `.map/.filter/.slice` selectors memoised"
+- All derived selectors wrapped in `createSelector` ; no selector filters or sorts a list a view iterates → "OK — N/N derived selectors memoised, lists come from `filteredItems`"
 - No `setX({ x: boolean })` payloads → "OK — no boolean-toggle action payloads"
+- `byId` is the only place an item lives; every list and index holds keys and changes in the same reducer case as `byId` → "OK — one source of truth per collection, N assisting structures hold keys"
+- Every rollback checks before restoring, or the wait is a declared state → "OK — N optimistic waits: n declared states, n checked snapshots"
 - All listener cross-branch placements correct (lives where it produces data) → "OK — N cross-branch listeners verified"

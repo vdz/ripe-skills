@@ -35,7 +35,7 @@ Each feature exports a `Listener[]` array from `[feature].listener.ts`:
 import type { Listener } from "@/store/types";
 import { fetchServiceQueue, fetchServiceQueueSuccess, fetchServiceQueueFailure } from "./service.actions";
 import { fetchServiceRequests } from "./api/fetchServiceRequests";
-import { reportError } from "./api/monitoring";
+import { reportError } from "@/shared/api/monitoring";
 
 export const listener: Listener[] = [
 	{
@@ -557,11 +557,11 @@ function release(id: string): void {
 
 Register it **ahead of** the listener that moves the cursor, and say why in a comment on the root array: the camera has to be closed before the next step opens its own. This is the one place registration order is load-bearing.
 
-## Optimistic Updates with Rollback (Error Handling Optional)
+## Optimistic Updates with Rollback
 
 For user-initiated entity edits where you want the UI to reflect the new value immediately (before the server answers), Ripe uses a three-case pattern on a single action trio. No separate "optimistic" action.
 
-> **HITL gate.** Before adding rollback machinery, ask the project owner whether they want error handling for this flow. Sometimes errors are quietly logged and the optimistic write is kept (shorter code, simpler reducer); sometimes they're explicitly rolled back. The full pattern below is for the rollback case — strip the failure branch if the owner decides errors can be ignored.
+> **Roll back, or keep the write?** That is the owner's choice per feature: a failed edit either restores the old value (the full pattern) or keeps the optimistic value (the shortened pattern). Ask when someone is there to answer; unattended, roll back and log the choice as an open owner question. Either way the failure is reported and a failure action is dispatched: only the restore is optional.
 
 ### Full pattern (with rollback)
 
@@ -580,38 +580,50 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 	state.byId[action.payload.demo.shorthand] = action.payload.demo;
 })
 .addCase(updateDemoFailure, (state, action) => {
-	// (3) Rollback — failure carries the pre-action original.
+	// (3) Rollback — failure carries the pre-action original, or null when the
+	//     listener found the entry changed again and there is nothing to restore.
 	state.error = action.payload.error;
 	if (action.payload.original) {
 		state.byId[action.payload.original.shorthand] = action.payload.original;
 	}
 })
 
-// demos.listener.ts — captures the original via getOriginalState
+// demos.listener.ts — captures the original via getOriginalState, and checks
+// in the listener, before dispatching, that the entry is still the one it wrote
 {
 	actionCreator: updateDemo,
-	effect: async (action, { dispatch, getOriginalState }) => {
+	effect: async (action, { dispatch, getState, getOriginalState }) => {
 		if (!updateDemo.match(action)) return;
-		const original = getOriginalState().demos.byId[action.payload.shorthand] ?? null;
+		const { shorthand } = action.payload;
+		const original = getOriginalState().demos.byId[shorthand] ?? null;
+		const written = getState().demos.byId[shorthand]; // what the reducer just wrote
 		try {
 			const result = await updateDemoApi(action.payload);
 			dispatch(updateDemoSuccess(result));
 		} catch (err) {
 			reportError('demos/updateDemo', err);
+			// A later edit or a removal replaced the entry: keep what is there now.
+			const untouched = getState().demos.byId[shorthand] === written;
 			dispatch(updateDemoFailure({
 				error: errorMessage(err, 'Failed to update demo'),
-				original,
+				original: untouched ? original : null,
 			}));
 		}
 	},
 },
 ```
 
-### Shortened pattern (no rollback, nothing shown to the user)
+### Shortened pattern (no rollback)
+
+The owner chose to keep the optimistic value when the save fails. The reducer has no restore, but the failure action is still dispatched and stored: a report with no dispatch leaves state saying nothing went wrong.
 
 ```typescript
-// reducer: same two cases for action + success, no failure case
-// listener: try/catch that reports and dispatches nothing — the user sees no failure, an engineer still does
+// reducer: the failure case records the error and restores nothing
+.addCase(updateDemoFailure, (state, action) => {
+	state.error = action.payload.error;
+})
+
+// listener: report, then dispatch — no snapshot, no check
 {
 	actionCreator: updateDemo,
 	effect: async (action, { dispatch }) => {
@@ -621,7 +633,7 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 			dispatch(updateDemoSuccess(result));
 		} catch (err) {
 			reportError('demos/updateDemo', err);
-			// Optimistic write stays; no UI rollback.
+			dispatch(updateDemoFailure({ error: errorMessage(err, 'Failed to update demo') }));
 		}
 	},
 },
@@ -648,7 +660,7 @@ const result = await decideApproval(approvalId, decision);
 if (!result.ok) {
 	// expected: the run was stopped first; its event has already removed the approval
 	if (result.reason !== 'run_stopped') reportFailure('approvals/decide', result.reason);
-	dispatch(approvalDecisionRefused({ approvalId, reason: result.reason }));   // status back to 'pending' if it is still there
+	dispatch(approvalDecisionRefused({ approvalId, reason: result.reason }));   // status back to 'pending'; the reducer's null guard skips an approval the feed already removed
 }
 ```
 
@@ -700,7 +712,7 @@ When a listener reacts to action `A` (owned by branch X) and dispatches action `
 			dispatch(cartFetchedFromServer(items));
 		} catch (err) {
 			reportError("cart/fetchCartOnLogin", err);
-			// Nothing dispatched — cart stays at its current/default state
+			dispatch(cartFetchFailure({ error: errorMessage(err, "Failed to load the cart") }));
 		}
 	},
 }

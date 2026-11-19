@@ -5,6 +5,7 @@
 - Adding a branch, skip, or guard to an existing flow
 - Wiring async intake that runs when a step is entered
 - Adding retry, a sub-flow resume, or a conclude step
+- Giving a routed flow its URLs: reading the address as an intent, writing the address when the flow moves
 - Debugging "my flow advanced when it shouldn't have" / "it won't advance"
 
 ## Contents
@@ -17,6 +18,7 @@
 - Retry is re-entry
 - Sub-flow resume on the child's `flowDone`
 - Conclude and cancel
+- A routed flow: the two address listeners
 - The inert-vs-disruptive guard rule
 - Re-entry is replay — the contract
 - Common mistakes
@@ -50,7 +52,7 @@ Two kinds of listener guard *differently* — pasting `isMine` there is a bug:
 
 | # | Listener | Trigger | Job |
 |---|---|---|---|
-| 1 | route-start | `setLocation` | `flowStart` the seeded flow if idle (a journey about one entity also restarts for a different entity: [creating-a-flow.md](creating-a-flow.md#one-journey-per-entity)) |
+| 1 | route-start | `setLocation` | `flowStart` the seeded flow at its route unless a run is active: when idle, or for a fresh run after a completed or cancelled one (a journey about one entity also restarts for a different entity: [creating-a-flow.md](creating-a-flow.md#one-journey-per-entity)) |
 | 2 | **the routing brain** | `flowNext` | `switch(currentStep)` → decide → `flowSetCurrent` |
 | 3 | positional back | `flowBack` | `flowSetCurrent(prevStep(flow))` |
 | 4 | async intake on entry | `isAnyOf(flowStart, flowSetCurrent)` | run a step's probe, write the result via `setStepData`, maybe auto-advance |
@@ -60,6 +62,8 @@ Two kinds of listener guard *differently* — pasting `isMine` there is a bug:
 | 8 | interaction | a domain-named tap (`updateSkipRequested`) | guard the step, settle what the tap cut short, then `flowNext` — Trigger A′ below |
 
 Plus a cancel listener when the flow owns a child (below). Not every flow needs all eight; a plain linear wizard is just #1 + a linear #2.
+
+A flow whose steps have URLs replaces #1 with the address → intent listener and adds a flow → address listener and a `flowGoto` case: [the two address listeners](#a-routed-flow-the-two-address-listeners).
 
 ## The Routing Brain
 
@@ -286,6 +290,102 @@ The child needs no R2 — its result lives in its own R1 step data (`child.data.
 },
 ```
 
+## A Routed Flow: the Two Address Listeners
+
+When every step has its own URL ([flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection)), the brain keeps the address and the flow in step. The only hook that touches the address is the bridge effect in `App.tsx`, which dispatches `setLocation`. Everything after that is listeners.
+
+**`flowSetCurrent` has the last word.** A step is the current step only because `flowSetCurrent` set it. An address asks; it never moves the flow. The listener reads the address, the brain decides, and when `flowSetCurrent` did not move the flow to the step the address names, the address goes back to the step that was set.
+
+**Address → intent.** `setLocation` is what the user asked for: a typed address, a link, browser Back. The listener reads the address with the journey's one format and turns it into a flow action. It replaces the plain route-start listener (#1).
+
+```typescript
+{
+	actionCreator: setLocation,
+	effect: async (action, api) => {
+		if (!setLocation.match(action)) return;
+		const { pathname } = action.payload.location;
+		const here = () => api.extra.router.state.location.pathname;
+		if (pathname !== here()) return;                                    // an older address: the newer one brings its own setLocation
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (!flow) return;
+		const address = matchTroubleshootPath(pathname, flow.steps);
+		if (address === null) return;                                       // another screen's address
+		const finished = flow.status === 'completed' || flow.status === 'cancelled';
+		if (flow.status === 'idle' || (finished && address.entry)) {
+			api.dispatch(flowStart({ flowId: FLOW_ID }));                    // route-start, or a fresh run; the next listener writes the first step's address
+			return;
+		}
+		if (flow.status === 'active' && address.step !== null && address.step !== flow.currentStep) {
+			api.dispatch(flowGoto({ flowId: FLOW_ID, step: address.step })); // an intent: the brain decides
+		}
+		const resolved = selectFlow(api.getState(), FLOW_ID);
+		if (!resolved) return;
+		const canonical = troubleshootPath(resolved);
+		// flowSetCurrent did not set the step this address names (the brain refused, or it names no step): put the address back
+		if (canonical !== here()) await api.extra.router.navigate(canonical, { replace: true });
+	},
+},
+```
+
+**The `flowGoto` case.** The address named a step; whether the journey may be there is a decision, so a pure util makes it and the brain commits:
+
+```typescript
+{
+	actionCreator: flowGoto,
+	effect: (action, api) => {
+		if (!flowGoto.match(action) || !isMine(action.payload.flowId)) return;
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (!flow || flow.status !== 'active') return;
+		const { step } = action.payload;
+		if (!mayReturnTo(flow, step)) {
+			api.dispatch(stepRefusedShown({ step }));                        // expected: stepNotReachable — tell the user, stay
+			return;                                                         // the address listener puts the URL back
+		}
+		api.dispatch(flowSetCurrent({ flowId: FLOW_ID, step }));
+	},
+},
+```
+
+```typescript
+// src/lib/utils/troubleshoot/decide.ts
+/** An address may take the journey back to a step it passed, never ahead of where it is. */
+export const mayReturnTo = (flow: FlowInstance, step: string): boolean => {
+	const target = flow.steps.indexOf(step);
+	return target >= 0 && target < stepIndex(flow);
+};
+```
+
+**Flow → address.** A move that began in the flow (a tap, an entry probe, the conclusion) reaches the address bar here:
+
+```typescript
+{
+	matcher: isAnyOf(flowStart, flowSetCurrent, flowDone, flowCancel),
+	effect: async (action, api) => {
+		if (!isAnyOf(flowStart, flowSetCurrent, flowDone, flowCancel)(action) || !isMine(action.payload.flowId)) return;
+		const flow = selectFlow(api.getState(), FLOW_ID);
+		if (!flow) return;
+		const here = api.extra.router.state.location.pathname;
+		if (matchTroubleshootPath(here, flow.steps) === null) return;       // the user is on another screen: leave its address alone
+		const canonical = troubleshootPath(flow);
+		if (canonical === here) return;                                     // the move came from the address: nothing to write
+		await api.extra.router.navigate(canonical, { replace: flowStart.match(action) });
+	},
+},
+```
+
+Rules that keep the pair from fighting:
+
+- **One writer per move.** A move that began with an address is corrected by the first listener, with `replace`. A move that began in the flow is written by the second, with a push. After an accepted `flowGoto` the address already names the step, so the second listener writes nothing.
+- **`replace` for a start and for a correction, push for progress.** A replaced entry is one Back never returns to, so the bare `/troubleshoot` and a refused address do not trap the user.
+- **Compare with the router, not with `state.router`.** The router has the new address the moment `navigate` is called. The mirror in state gets it one render later, through the bridge. A listener that compares with the mirror writes the same address twice when two flow actions arrive in one turn (the terminal step's `flowSetCurrent` and its `flowDone`).
+- **Drop an older address.** A `setLocation` whose path is no longer the router's is a late answer: the flow moved on while React was still delivering it. Acting on it sends the journey back a step. The first line of the address listener drops it, and the newer address arrives in its own `setLocation`.
+- **`setLocation` carries an address, not a direction.** The listener cannot tell Back from a typed URL, and does not need to: both name a step, and `flowGoto` asks the brain for it. Browser Back over two steps is the same one intent.
+- **What an address may reach is the feature's decision.** Some steps have requirements that must be met first, so the brain decides, step by step. The example allows any step before the current one. A journey that skips steps decides from its intake (only a step that holds data), and a journey that allows Forward says so in `mayReturnTo`.
+- **A refused address is replaced, and the user may be told.** The screen never shows a step `flowSetCurrent` did not set. When the journey wants to say so ("you cannot open this step yet; continue where you were"), the refusal opens a declared dialog: `ui.dialogs.stepRefused: { show, step }` with its own open and close actions ([building-ripe-store → state-shape.md](../building-ripe-store/state-shape.md#ui-state-vs-app-state)). A journey that says nothing drops the `stepRefusedShown` line and only replaces the address.
+- **A finished flow starts again only from the journey's root address.** `/troubleshoot` on a completed or cancelled journey starts a fresh run. Any other address into a finished journey is replaced with the result path. An address never restarts an active flow, so a refresh is safe.
+
+Testing the pair: [flow-tests.md → address listeners](flow-tests.md#address-listeners).
+
 ## The Inert-vs-Disruptive Guard Rule
 
 *This is the single most important correctness rule in a brain that both writes step data and moves the cursor.*
@@ -326,4 +426,7 @@ Every effect that reacts to a **shared flow intent** (`flowNext` / `flowBack` / 
 `action.payload as FlowPayload` and `api.getState() as RootState` are findings (`STORE-H-CAST`). The creator's `.match` narrows the action; `getState()` is typed through `AppStartListening`. If a cast seems needed, the `Listener` type in `store/types.ts` is the older optional-fields shape — upgrade it to the discriminated union from `building-ripe-store`.
 
 ### Expecting `flowGoto` / `flowBack` to work for free
-Both are inert intents. `flowGoto` has no handler in the reference features — dispatching it is a no-op until you add a brain case. `flowBack` is positional (`prevStep`) only because the brain wires it so.
+Both are inert intents. `flowGoto` does nothing until the brain has a case for it; a routed flow adds one ([the address listeners](#a-routed-flow-the-two-address-listeners)). `flowBack` is positional (`prevStep`) only because the brain wires it so.
+
+### Syncing the URL from a component
+A hook that watches `useLocation()` and dispatches `flowBack`, or watches the flow and calls `navigate`, is the brain's job done in the view: it needs `useEffect`, a ref to remember the last address, and a latch to stop the two directions fighting. The two address listeners do the same with state the store already has. The only address hook in the app is the `setLocation` bridge in `App.tsx`.

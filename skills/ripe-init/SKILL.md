@@ -91,8 +91,10 @@ Create these files; the scaffold is done when every entry exists.
 - [ ] `src/lib/modules/monitoring/__tests__/monitoring.test.ts` — see monitoring-templates.md
 - [ ] `src/lib/modules/monitoring/__tests__/monitoring.silent.test.ts` — see monitoring-templates.md
 
+### Shared api
+- [ ] `src/shared/api/monitoring.ts` — see monitoring-templates.md
+
 ### Store — monitoring branch (listener only)
-- [ ] `src/store/monitoring/api/monitoring.ts` — see monitoring-templates.md
 - [ ] `src/store/monitoring/monitoring.listener.ts` — see monitoring-templates.md
 - [ ] `src/store/monitoring/__tests__/monitoring.listener.test.ts` — see monitoring-templates.md
 

@@ -213,7 +213,7 @@ function formatProducts(entities: ProductEntity[]): FetchProductsSuccessPayload 
 
 The reducer never sees raw API shape. By the time `fetchProductsSuccess` reaches it, the payload is already in `items` / `byId` form. When the service renames `displayName`, `formatProducts` changes and nothing else does.
 
-This folder is the **only** place the branch touches the outside world — network, storage, a device, a native bridge — and its only caller is the branch's listener. A component never imports from `api/`. The rule, the grep that checks it, and the shapes for shared hardware are in [api.md](api.md).
+This folder is the **only** place the branch touches the outside world — network, storage, a device, a native bridge — and its only caller is the branch's listener. An api function that a second branch needs moves to `src/shared/api/` with its formatter; it is not copied. A component never imports from `api/`. The rule, the grep that checks it, and the shapes for shared hardware are in [api.md](api.md).
 
 ---
 
@@ -230,7 +230,7 @@ import {
 	fetchProductsFailure,
 } from './products.actions';
 import { fetchProducts as fetchProductsApi } from './api/fetchProducts';
-import { reportError } from './api/monitoring';
+import { reportError } from '@/shared/api/monitoring';
 
 export const listener: Listener[] = [
 	{

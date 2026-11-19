@@ -38,7 +38,7 @@ rg -n '&\.[a-z-]+\s*\{' src/components --glob '*.styled.tsx'  # class-branching 
 rg -n '\[data-[a-z-]+(="[^"]*")?\]\s+[A-Za-z&.]' src/components --glob '*.styled.tsx'  # attribute on an ancestor, styling a descendant
 ```
 **False positives:** A class a library sets by itself (React Router's `NavLink` adds `.active`) is not a finding; `&.active` on a `NavLink` is allowed.
-- None inside `src/components/`. A `className` that carries only the theme class on the App root (`theme-<name>`) is not a variant.
+- Nothing else inside `src/components/`. A `className` that carries only the theme class on the App root (`theme-<name>`) is not a variant.
 - An attribute selector followed by a pseudo-element (`&[data-variant="link"]::after`) is the same element, not a descendant.
 **Fix template:** Put the variant on the element it styles as a `data-*` attribute (`<SkipControlButton data-variant={variant}>`); the styled component branches with `&[data-variant="link"] { … }`. A continuous value crosses as an inline `--_name` property typed by `LocalProperties`. See styled.md.
 
@@ -118,7 +118,7 @@ rg -n '\buseState\b' src/components
 ```
 **False positives:**
 - Atomic primitives in a shared library, if the project declares one; otherwise every hit is a finding.
-- Nothing else. A justifying comment at the site (`REVISIT`, `UI-only`, "hardware loop", "presentation only") does not exempt it: hardware loops run in listeners over `store/<branch>/api/` and write a `progress` record; windows are the check's `clock`; disclosures are `ui.openPanel`. The one hook a screen may keep is a `useRef` + `useEffect` in a DOM-attach atom (a `<video>` taking the open stream), and that atom holds no `useState` either.
+- Nothing else. A justifying comment at the site (`REVISIT`, `UI-only`, "hardware loop", "presentation only") does not exempt it: hardware loops run in listeners over `store/<branch>/api/` and write a `progress` record; windows are the check's `clock`; a disclosure is a declared field in the branch whose screen shows it (an application-wide dialog is `ui.dialogs.<name>`). The one hook a screen may keep is a `useRef` + `useEffect` in a DOM-attach atom (a `<video>` taking the open stream), and that atom holds no `useState` either.
 **Fix template:** Move the state into the appropriate store branch. Common destinations: the step's data bag (`setStepData`) for a journey draft, a `ui` branch field for chrome state (an open sheet, the theme), a check's `progress` / `clock` for what the hardware loop produces.
 
 ---

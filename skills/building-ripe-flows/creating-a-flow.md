@@ -30,7 +30,7 @@ Decide, in writing:
 - **The branches.** Where does the path fork, skip, or guard? Triage picks a subsystem; a focused run skips the rest; connectivity blocks Next until connected. Each is a case in the brain — sketch them.
 - **What each step produces.** The intake each step writes (`data[stepId]`) and the decisions downstream read. This is R1.
 - **Is there an R2 conclusion?** A derived summary or state read outside the flow? Only that earns a feature reducer (cardinal rule #4). Most flows have none. Run it past the simplicity gate — see [flow-state-model.md](flow-state-model.md).
-- **How does it start?** From a route (the common case) — the brain starts the seeded flow on `setLocation` if idle.
+- **How does it start?** From a route (the common case). On `setLocation` the brain starts the seeded flow if it is idle, and starts a fresh run from the journey's root address if the last run is completed or cancelled. It never restarts an active flow.
 - **Is it a journey about one entity?** ("Review *this* order", `/orders/:orderId/review/…`.) See [One Journey per Entity](#one-journey-per-entity) below.
 - **Must it survive a refresh?** If yes, it uses the persistence recipe in [engine.md](engine.md#surviving-a-refresh).
 
@@ -49,7 +49,7 @@ The worked example below is `troubleshoot` (Device Doctor) — a full-checkup di
 A journey can be about one entity: review this order, triage this report (`/orders/:orderId/review/…`). The flow is still declared once, and only one run of it exists at a time. There is no flow instance per entity.
 
 - The entity's id is intake: the route-start listener writes it into the feature's state (or the first step's `data`) when it starts the flow.
-- The route-start rule changes from "start if idle" to "start if idle, or if the flow is for a different entity":
+- The route-start rule changes from "start unless a run is active" to "start unless a run is active for this same entity":
 
 ```typescript
 // route-start for a journey about one order
@@ -78,7 +78,7 @@ A journey can be about one entity: review this order, triage this report (`/orde
 ```typescript
 // src/store/flows/flows.reducer.ts
 const initialState: FlowsState = {
-	ids: ['troubleshoot', 'cleanup'],
+	items: ['troubleshoot', 'cleanup'],
 	byId: {
 		// Narrative milestones. "Replace battery" / "loading" / "clean up" are screens of these steps.
 		troubleshoot: {
@@ -89,7 +89,7 @@ const initialState: FlowsState = {
 		},
 		cleanup: {
 			status: 'idle',
-			steps: uniqueSteps(['select', 'cleaning', 'done']),
+			steps: uniqueSteps(['select', 'cleaning', 'summary']),
 			currentStep: null,
 			data: {},
 		},
@@ -168,12 +168,14 @@ const FLOW_ID = TROUBLESHOOT_FLOW_ID;
 const isMine = (flowId: string) => flowId === FLOW_ID;
 
 export const listener: Listener[] = [
-	// route-start: start the declared flow when the route is entered and it's idle
+	// route-start: start the declared flow when its route is entered, unless a run is active.
+	// A flow whose steps have URLs uses the address listeners instead (the-brain-listener.md).
 	{
 		actionCreator: setLocation,
-		effect: (_action, api) => {
+		effect: (action, api) => {
+			if (!setLocation.match(action) || action.payload.location.pathname !== '/troubleshoot') return;
 			const flow = selectFlow(api.getState(), FLOW_ID);
-			if (flow && flow.status === 'idle') api.dispatch(flowStart({ flowId: FLOW_ID }));
+			if (flow && flow.status !== 'active') api.dispatch(flowStart({ flowId: FLOW_ID })); // idle, or a fresh run after a finished one
 		},
 	},
 

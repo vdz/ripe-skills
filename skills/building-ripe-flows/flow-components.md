@@ -16,7 +16,7 @@
 - Mount-once / start-on-activation
 - The two-piece conductor
 - Sub-flows are plain composition
-- Every step gets a URL — the URL is a projection `[contract-only]`
+- Every step gets a URL — the URL is a projection
 
 This file is the flow-specific layer over [building-ripe-components](../building-ripe-components/SKILL.md). Step components follow the standard anatomy (SETUP → EARLY EXIT → RETURN → HELPERS), use semantic styled components, hold no `useState`, and fetch no data — everything in that skill applies unchanged.
 
@@ -253,29 +253,42 @@ The child is just another flow rendered in a different place. It needs no R2 —
 
 > **Scope note.** The engine is `flowId`-keyed and runs any number of flows; the reference app simply doesn't exercise concurrent *unrelated* flows or deeper nesting. Don't design for them until the project actually needs them.
 
-## Every Step Gets a URL — the URL Is a Projection `[contract-only]`
+## Every Step Gets a URL — the URL Is a Projection
 
-*The default for any routed flow: every screen / step / logical location has its own URL. The format below is a worked example; the sync hook stays contract-only.*
+*The default for any routed flow: every screen / step / logical location has its own URL.*
 
 Three rules make per-step URLs safe:
 
-1. **One pure format constructs the URL from flow state.** A single pure function maps flow state to a hierarchical path — `/troubleshoot/<step>`, `/troubleshoot/<step>/info` for a step's sub-location, `/troubleshoot/result` when completed, `/troubleshoot/cancelled`. If there's a format for constructing a URL for a state, back/forward navigation is solvable mechanically.
+1. **One pure format, both directions.** One file holds the function that makes a path from flow state and the function that reads a path back — `/troubleshoot/<step>`, `/troubleshoot/result` when completed, `/troubleshoot/cancelled`. With one format, back and forward are mechanical.
 
 ```typescript
-// src/lib/utils/troubleshoot/journeyPath.ts — the one format: flow state → URL
+// src/lib/utils/troubleshoot/journeyPath.ts — the one format: flow state → URL, and URL → what it names
 import type { FlowInstance } from '@/store/flows/types';
 
+const ROOT = '/troubleshoot';
+
 export const troubleshootPath = (flow: FlowInstance): string => {
-	if (flow.status === 'completed') return '/troubleshoot/result';   // read status, never currentStep, for "done"
-	if (flow.status === 'cancelled') return '/troubleshoot/cancelled';
-	if (!flow.currentStep) return '/troubleshoot';                    // idle: the route-start listener starts it
-	return `/troubleshoot/${flow.currentStep}`;
+	if (flow.status === 'completed') return `${ROOT}/result`;      // read status, never currentStep, for "done"
+	if (flow.status === 'cancelled') return `${ROOT}/cancelled`;
+	if (!flow.currentStep) return ROOT;                           // idle: the address listener starts it
+	return `${ROOT}/${flow.currentStep}`;
+};
+
+/** `null`: not this journey's address. `step: null`: this journey, no step named. `entry`: the journey's root address. */
+export const matchTroubleshootPath = (pathname: string, steps: string[]): { step: string | null; entry: boolean } | null => {
+	if (pathname !== ROOT && !pathname.startsWith(`${ROOT}/`)) return null;
+	const segment = pathname.slice(ROOT.length + 1);
+	return { step: steps.includes(segment) ? segment : null, entry: pathname === ROOT };
 };
 ```
 
-2. **The URL is a one-way *projection* of flow state — never a second source of truth.** A small per-app sync hook pushes the canonical path when flow state changes (`push` for forward progress, `replace` for corrections). The routes themselves are cosmetic — every route renders the same journey component; *flow state, not the route match, decides which screen shows*.
-3. **Browser navigation becomes a flow intent.** `popstate` to an earlier step's URL dispatches exactly one `flowBack`; the brain resolves it like any other intent. The URL never writes `currentStep` directly — the projection loop stays one-way.
+2. **The URL is a one-way *projection* of flow state — never a second source of truth.** The routes are cosmetic: every journey route renders the same journey component, and *flow state, not the route match, decides which screen shows*. A step component never reads the step from `useParams`.
+3. **Listeners keep the two in step; no component does.** The app has one hook that touches the address: the bridge effect in `App.tsx` that dispatches `setLocation`. The feature's brain treats that action as what the user asked for. It starts the flow, or dispatches `flowGoto` for the step the address names, and the brain decides. A second listener writes the address when the flow moves. The URL never writes `currentStep`: `flowSetCurrent` has the last word, and an address the brain refuses goes back to the step that was set.
 
-Two hard-won implementation details worth copying: key back/forward freshness on `location.key`, not `useNavigationType()` (which reports a stale `POP` — a real logged bug), and hold a one-shot pending-intent latch so the projection effect doesn't re-assert the stale canonical path and fight the intent within the same commit.
+The two listeners and the `flowGoto` case are in [the-brain-listener.md → the address listeners](the-brain-listener.md#a-routed-flow-the-two-address-listeners).
 
-There is no generic reusable NavigationAdapter (ADR-0002); the sync hook is bespoke. Write the small hook per app; build the abstraction only when a second host shape forces it.
+What this leaves for the components:
+
+- **No sync hook.** A `useJourneyUrl` hook, a `useEffect` on `useLocation()`, a `popstate` handler, `useNavigationType()`: each one is the brain's job done in the view, and an audit finding (`FLOWS-H-URL-SYNC-IN-COMPONENT`).
+- **A step button dispatches an intent, never a navigation.** Next is `next()` or a domain action, not `navigate('/troubleshoot/battery')`. The address follows the flow.
+- **A link into the journey from another screen is an ordinary link** to the journey's root path. The address listener does the rest.

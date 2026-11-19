@@ -22,7 +22,7 @@
 ## Six Rules for State Structure
 
 1. **Single source of truth** — data lives in one place, referenced by ID elsewhere. Duplicated data drifts: two copies means two writers. One canonical copy plus ID references means a single write is seen everywhere.
-2. **Reflects what's shown** — store what the UI displays, not raw API shapes or intermediate computations; those get formatted in the api layer or derived in selectors, so state stays a clean mirror of the screen, in the branch's own types and never a client's (see [api.md → The App's Own Types](api.md#the-apps-own-types))
+2. **Reflects what's shown** — store what the UI displays, not raw API shapes or intermediate computations; those get formatted in the api layer or, for a total or a flag, derived in selectors, so state stays a clean mirror of the screen, in the branch's own types and never a client's (see [api.md → The App's Own Types](api.md#the-apps-own-types))
 3. **Optimized for access** — arrays for order, objects for O(1) lookup
 4. **Cache on mutation, not read** — compute at write time, not render time
 5. **Features own their branch** — `cart` owns `cart`, `user` owns `user`. Ownership and blast-radius stay obvious: changing a feature's shape touches only its files, and the branch name answers "where does this state live?"
@@ -44,6 +44,14 @@ Why both?
 - `items` preserves server-defined order; sorting is just `items.sort(...)`
 - `byId` gives O(1) access — `byId[id]` vs `items.find(i => i.id === id)`
 - Adding, updating, and removing are all O(1)
+
+### One source of truth, and the structures that assist it
+
+`byId` is the one source of truth for an item. Every other structure a branch keeps about its items is an **assisting structure**: `items` for order, an index by another key (`itemsByAgent`), a projection (`filteredItems`). Three rules keep them honest:
+
+1. **An assisting structure holds keys, never the item.** Nothing in state holds a second copy of an item or of one of its fields: not another branch, not a per-screen slot, not a flow's step data. A journey that follows a run stores `runId` and reads the run through the runs selectors; it does not store `runStatus` or `spendUsd` beside it.
+2. **A reducer changes an assisting structure together with the source, mechanically.** The case that adds an item to `byId` also pushes its key to `items` and to any index; the case that removes it removes the key everywhere. No decision is involved, so it is reducer work, and it happens in the same case so the structures cannot drift.
+3. **A projection that needs a decision is computed by a listener and stored by a reducer.** Filtering, searching and sorting are business logic, so the listener computes `filteredItems` and dispatches it ([below](#pre-computed-projections-filtereditems)). The reducer still does the mechanical part itself: when an item is removed, the same case drops its key from `filteredItems`.
 
 ### Rendering in order:
 ```typescript
@@ -182,7 +190,7 @@ app: {
 
 // ui/ branch — ephemeral UI state
 ui: {
-	modalShow: boolean;
+	dialogs: { clearCart: { show: boolean } };   // one declared entry per application-wide dialog
 	activeTab: TabId;
 	contextMenus: Record<string, { show: boolean }>;
 }
@@ -193,7 +201,7 @@ cart: { items, byId, show }
 user: { profile, preferences }
 ```
 
-Do NOT use `useState` for `modalShow` or `activeTab` — they belong in the `ui` branch because:
+Do not use `useState` for a dialog's `show` or for `activeTab` — they belong in the `ui` branch because:
 - Other components may need to know about them
 - They should be inspectable for debugging
 - They follow the same predictable data flow
@@ -201,7 +209,7 @@ Do NOT use `useState` for `modalShow` or `activeTab` — they belong in the `ui`
 **Which branch holds a dialog's open state.** The test is the dialog's reach, not its topic:
 
 - **Application-wide UI goes in `ui`.** A confirmation, a modal or an overlay that blocks the whole application is a fact about the screen, even when its subject is one domain entity. "Stop this order?" blocks everything, so its open state is `ui` state.
-- **Local UI may stay in its domain branch.** An element that does not block the application and is not global (an inline expander in a row, a panel inside one screen) can keep its state beside the data it shows.
+- **Local UI may stay in its domain branch.** An element that does not block the application and is not global (an inline expander in a row, a popover or a panel inside one screen) keeps its state beside the data it shows, as one declared field per element (`runs.filterMenuOpen: boolean`) with its own open and close actions. Do not write one generic slot for them (`ui.openPanel: 'filter' | 'sort' | null`), for the same reason as dialogs below.
 
 If the project has no `ui` branch yet, the first application-wide dialog creates it. A missing branch is not a reason to keep the dialog in a domain branch. Only the open state moves: the operation the dialog confirms, and its progress and failure, stay in the domain branch.
 
@@ -227,7 +235,7 @@ And the rule has no "UI-only" escape hatch: **nothing a component shows is compo
 
 **In state:** raw data, fetched from server, user inputs
 
-**In selectors:** computed values, derived data, filtered/sorted views
+**In selectors:** computed values and derived data: a total, a flag, a label, keys resolved to items. A filtered, searched or sorted list that a view iterates is state (`filteredItems`), computed by a listener — see Pre-computed Projections above
 
 ```typescript
 // ❌ Wrong — computed value in state
@@ -321,7 +329,7 @@ export const initialState: DiagnosticsState = {
 
 ## Resume Is `preloadedState`
 
-Persisting a session is a listener's job (a `persistenceListener` that watches the actions worth saving and writes a snapshot through `store/persistence/api/storage.ts`). Reading it back is the **boot's** job, once: `makeStore(router, restoreFrom(await readSavedSession()))`. Resume needs no restore action: the snapshot is `preloadedState`, and the reducers' defaults fill whatever it omits. See [SKILL.md → The Store Root](SKILL.md#the-store-root-reducer-map-rootstate-makestore).
+Persisting a session is a listener's job (a `persistenceListener` that watches the actions worth saving and writes a snapshot through `store/persistence/api/storage.ts`). A storage front that more than one branch calls lives in `src/shared/api/` instead: a journey's `saveJourney` / `forgetJourney` are always in `src/shared/api/journeyStorage.ts`, because every journey uses them ([building-ripe-flows → engine.md](../building-ripe-flows/engine.md#surviving-a-refresh)). Reading it back is the **boot's** job, once: `makeStore(router, restoreFrom(await readSavedSession()))`. Resume needs no restore action: the snapshot is `preloadedState`, and the reducers' defaults fill whatever it omits. See [SKILL.md → The Store Root](SKILL.md#the-store-root-reducer-map-rootstate-makestore).
 
 Two consequences for state design:
 

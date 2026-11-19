@@ -6,6 +6,7 @@
 - Draining a flow's async intake hops in a test
 - Making sure a re-entry / rerun path actually works
 - Testing a pure decision util
+- Testing a routed flow: an address that names a step, and the address the flow writes
 
 ## Contents
 - The boundary with `building-ripe-tests`
@@ -14,6 +15,7 @@
 - What to test — the capability matrix
 - Re-entry coverage — the one non-negotiable
 - Sub-flow via `flowDone`
+- Address listeners
 - Pure-util tests
 
 ## The Boundary With `building-ripe-tests`
@@ -70,7 +72,7 @@ Because the step list is declared literally in `flows.reducer.ts`, its default s
 ```typescript
 it('declares the troubleshoot flow literally: idle, six steps in order, no cursor, no data', () => {
 	const state = flowsReducer(undefined, { type: '@@INIT' });
-	expect(state.ids).toEqual(['troubleshoot', 'cleanup']);
+	expect(state.items).toEqual(['troubleshoot', 'cleanup']);
 	expect(state.byId.troubleshoot).toEqual({
 		status: 'idle',
 		steps: ['triage', 'battery', 'connectivity', 'storage', 'update', 'summary'],
@@ -180,6 +182,33 @@ store.dispatch(flowNext({ flowId: 'cleanup' })); await settle();   // child clea
 expect(currentStepOf(store)).toBe('summary');                      // parent resumed and finished
 expect(selectReport(store.getState())).toMatchObject({ freedGB: 1.2 });
 ```
+
+## Address Listeners
+
+A routed flow's address listeners compare with the router the harness hands them, so a test arrives at an address the way the app does: move the router, then dispatch `setLocation` with the router's location. A bare `setLocation({ location: loc('/troubleshoot/battery') })` names an address the router is not at, and the listener drops it as an older one.
+
+```typescript
+const harness = makeTestHarness([...troubleshootListener, ...cleanupListener]);
+const arrive = async (path: string, opts?: { replace?: boolean }) => {
+	await harness.router.navigate(path, opts);
+	harness.store.dispatch(setLocation({ location: harness.router.state.location }));
+	await settle();
+};
+const addressOf = () => harness.router.state.location.pathname;
+```
+
+| Capability | The test |
+|---|---|
+| **Route-start** | `arrive('/troubleshoot')` starts the flow and the address becomes the first step's, with `historyAction` `Replace` |
+| **Fresh run** | on a completed flow, `arrive('/troubleshoot')` starts again at the first step with empty `data`; `arrive('/troubleshoot/battery')` on a completed flow is replaced with the result path |
+| **Progress is pushed** | `flowNext` from `triage` moves the address to the next step's path, with `historyAction` `Push` |
+| **Back by address** | on `battery`, `arrive('/troubleshoot/triage')` lands the flow on `triage`; the address stays `/troubleshoot/triage` and `historyAction` is not `Replace` |
+| **Refused address** | on `triage`, `arrive('/troubleshoot/summary')` leaves the flow on `triage`, replaces the address with `/troubleshoot/triage`, and opens the refusal dialog when the journey has one (`ui.dialogs.stepRefused.show`) |
+| **Older address dropped** | dispatch `setLocation({ location: loc('/troubleshoot/triage') })` while the router is at `/troubleshoot/battery`: the flow stays on `battery` |
+| **Another screen** | with the router at `/settings`, a `flowSetCurrent` for this flow leaves the address alone |
+| **Two actions, one turn** | the move onto the terminal step (its `flowSetCurrent` and `flowDone`) calls `navigate` once, with the result path |
+
+The pure format gets its own table test (`troubleshootPath` for each status, `matchTroubleshootPath` for a step, the bare root, an unknown segment and another screen's path).
 
 ## Pure-util Tests
 

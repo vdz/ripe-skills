@@ -60,7 +60,9 @@ Sometimes the URL names a place the store resolves differently: step 9 of a 3-st
 - **Guard on the comparison.** The replace brings a fresh `setLocation`, which resolves to the same place, whose address now matches — the correction ends in one turn.
 - **Move the router, never `window.history`.** The router read the address bar when it was made and does not see a direct history write. A boot that restores a URL after sign-in calls `extra.router.navigate(url, { replace: true })` too, with the path below the router's `basename` (the router puts its base in front itself).
 
-This keeps the URL a projection of the store. A component rendering `<Navigate replace>` computed from state is the same job in the wrong layer.
+This keeps the URL a projection of the store. A component rendering `<Navigate replace>` computed from state is the same job in the wrong layer, and so is a hook that watches `useLocation()` to dispatch.
+
+`selectPathname` is `(state) => state.router.location?.pathname ?? null` in `store/router/router.selectors.ts`. A journey whose steps each have a URL uses the same idea with two listeners, one per direction: [building-ripe-flows → the address listeners](../building-ripe-flows/the-brain-listener.md#a-routed-flow-the-two-address-listeners).
 
 ## In-Component Navigation
 

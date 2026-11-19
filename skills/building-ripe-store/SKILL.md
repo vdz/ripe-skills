@@ -301,19 +301,19 @@ A failure the user can recover from still has to reach an engineer. Every listen
 
 The rules:
 
-1. **Report, then dispatch the failure action.** The report goes first because the dispatch runs reducers and other listeners synchronously, and the report has to go out even if one of them throws. The report never changes what the user sees; the failure action does.
+1. **Report, then dispatch the failure action.** The report goes first because the dispatch runs reducers and other listeners synchronously, and the report has to go out even if one of them throws. The report never changes what the user sees; the failure action does. Every report is followed by a failure action, with no exception: a listener never reports and then dispatches nothing. When the screen has nothing to show today, the action still ends the wait in state (a status leaves `loading`, a step leaves `checking`), so nothing waits forever on a failure only the monitoring tool heard about.
 2. **The call site decides.** The same reason can be expected in one journey and a defect in another, so the listener that handles the result decides, reason by reason. The api function never reports, and neither does the reducer. An expected outcome dispatches with `// expected: <reason>` on the dispatch line, so the decision is visible and `ripe-audit` leaves the line alone.
-3. **Only through the branch's api front.** A listener imports the report calls from its own `api/monitoring.ts`, which re-exports exactly the calls it uses. It never imports `@/lib/modules/monitoring` directly. This is the same rule as any other api (see [api.md → Thin Fronts](api.md#thin-fronts-over-libmodules)), and the test mocks it with `vi.mock` like any other api.
+3. **Only through the shared api front.** A listener imports the report calls from `@/shared/api/monitoring`, the one file that re-exports them; every branch uses it, so no branch keeps its own copy. It never imports `@/lib/modules/monitoring` directly. This is the same rule as any other api (see [api.md → Thin Fronts](api.md#thin-fronts-over-libmodules)), and the test mocks it with `vi.mock` like any other api.
 4. **Components never report.** A component dispatches and renders. A render crash is caught by the monitoring driver's root error handler, outside the store.
 
 ```typescript
-// store/products/api/monitoring.ts — the front: only the calls this branch uses
-export { reportError, reportFailure } from "@/lib/modules/monitoring";
+// src/shared/api/monitoring.ts — the one front, used by every branch's listener
+export { reportError, reportFailure, reportUnexpected, setMonitoringContext } from "@/lib/modules/monitoring";
 ```
 
 ```typescript
 // store/products/products.listener.ts (excerpt)
-import { reportError, reportFailure } from "./api/monitoring";
+import { reportError, reportFailure } from "@/shared/api/monitoring";
 import { getProducts } from "./api/getProducts";
 
 {
@@ -358,7 +358,7 @@ Store Branch Progress:
 - [ ] Verify: payloads arrive pre-formatted (match state shape)
 - [ ] Verify: service-client types are imported under `api/` only; `types.ts` declares its own (Cardinal Rule 7)
 - [ ] Verify: listeners handle all error cases — each one reports, then dispatches, or is marked `// expected: <reason>` (see Reporting failures)
-- [ ] Verify: report calls come from the branch's `api/monitoring.ts`, and no component reports
+- [ ] Verify: report calls come from `@/shared/api/monitoring`, and no component reports
 - [ ] Verify: no useEffect in components fetching this branch's data
 - [ ] Verify: no `as` in the branch (narrow with `.match`, type predicates, typed factories)
 - [ ] Verify: lint the way CI does — from the repo root with the root config — before every commit

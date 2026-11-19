@@ -141,7 +141,7 @@ A resume test hands the harness the snapshot the boot would, and asserts that th
 const { store } = makeTestHarness(sessionListener, {
 	preloadedState: { tradein: { ...savedTradein, quote: savedQuote } },
 });
-expect(store.getState().ui.openPanel).toBeNull(); // not in the snapshot, so the default
+expect(store.getState().ui.dialogs.clearCart.show).toBe(false); // not in the snapshot, so the default
 ```
 
 ### jsdom
@@ -265,7 +265,7 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 Test Progress (per branch):
 - [ ] __tests__/<branch>.reducer.test.ts — default state + each action's transition
 - [ ] __tests__/<branch>.listener.test.ts — every listener entry has at least one test
-- [ ] Every reported failure has a reported test, and every expected outcome a not-reported test, against the mocked `../api/monitoring`
+- [ ] Every reported failure has a reported test, and every expected outcome a not-reported test, against the mocked `@/shared/api/monitoring`
 - [ ] __tests__/<branch>.selectors.test.ts — every derived selector has at least one test
 - [ ] Verify: no `configureStore(` outside src/store/store.ts and src/store/__tests__/makeTestHarness.ts
 - [ ] Verify: every listener test that touches a listener with module-level state imports it via dynamic import with vi.resetModules()

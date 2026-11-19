@@ -12,7 +12,7 @@
 
 ## Copy, Do Not Rewrite
 
-The engine is six small files. An app that uses flows copies them once into `src/store/flows/`, as they are below. Do not write an engine from the description in SKILL.md and do not rename anything: the other reference files, the tests and `ripe-audit` all use these names (`selectCurrentStep`, `'completed'`, `flowSetCurrent`).
+The engine is six small files. An app that uses flows copies them once into `src/store/flows/`, as they are below, and replaces the sample `cleanup` entry in `initialState` (its key in `items` and its entry in `byId`) with its own flows. Do not write an engine from the description in SKILL.md and do not rename anything: the other reference files, the tests and `ripe-audit` all use these names (`selectCurrentStep`, `'completed'`, `flowSetCurrent`).
 
 After the copy, a feature edits the engine in one place only: it adds its flow to `initialState` in `flows.reducer.ts`. An app with no journeys does not have this folder; `ripe-init` does not create it.
 
@@ -36,8 +36,8 @@ export interface FlowInstance {
 }
 
 export interface FlowsState {
-	/** Flow ids, in declaration order. */
-	ids: string[];
+	/** The key of each declared flow, in declaration order. */
+	items: string[];
 	/** Each declared flow by id. */
 	byId: Record<string, FlowInstance>;
 }
@@ -129,7 +129,7 @@ import type { FlowsState } from './types';
 
 // Every journey of the app is declared here, literally. This is the one place a feature edits.
 const initialState: FlowsState = {
-	ids: ['cleanup'],
+	items: ['cleanup'],
 	byId: {
 		cleanup: { status: 'idle', steps: uniqueSteps(['select', 'cleaning', 'summary']), currentStep: null, data: {} },
 	},
@@ -282,12 +282,12 @@ A journey that must return to the same step, with its entries, after a refresh u
 },
 ```
 
-2. **`api/` fronts the storage module.** `saveJourney` and `forgetJourney` live in `src/store/<feature>/api/journeyStorage.ts` and call the persistence module in `lib/modules/persistence/`. The listener never imports the module and never touches `localStorage`.
+2. **One shared `api/` file fronts the storage module.** `saveJourney` and `forgetJourney` live in `src/shared/api/journeyStorage.ts` and call the persistence module in `lib/modules/persistence/`. Every journey that survives a refresh calls this one file with its own `flowId`; a feature does not get its own copy. The listener never imports the module and never touches `localStorage`.
 
 3. **The boot reads it back, once.** `main.tsx` reads the saved copy through the persistence module and passes it to `makeStore` as `preloadedState` (`restoreFrom`). There is no restore action. The saved flow arrives as `flows.byId[id]`, already `active` on its step.
 
 4. **Restore only what a refresh may keep.** Keep `status`, `currentStep` and `data`. The step list comes from the declaration, not from the saved copy, so a release that changes the steps is not overridden by an old save; a saved `currentStep` the declaration no longer has drops the save. Anything in flight when the page closed (a running check, a pending request) is not restored as running: `restoreFrom` writes it back as not started, and the step's entry listener starts it again.
 
-5. **The route-start listener does not restart a restored flow.** It starts the flow only when it is `idle`, so a refresh on a step URL finds the flow `active` and leaves it alone. The URL stays a projection of the flow.
+5. **The route-start listener does not restart a restored flow.** An address never restarts an `active` flow, so a refresh on a step URL finds the flow `active` and leaves it alone. The listener starts the flow when it is `idle`, and starts a fresh run from the journey's root address when the last run is `completed` or `cancelled`. The URL stays a projection of the flow.
 
 If the feature has its own branch (R2), save and restore it the same way, with the same rule for in-flight work.

@@ -41,10 +41,10 @@ An api function **formats its result to the shape the reducer stores** (see [cre
 
 ## The Grep
 
-Because the rule is positional, it is checkable. Every one of these has hits only under `store/*/api/` (and `lib/modules/`, when fronted — below):
+Because the rule is positional, it is checkable. Every one of these has hits only under `store/*/api/` and `src/shared/api/` (and `lib/modules/`, when fronted — below):
 
 ```
-rg -n 'fetch\(|getUserMedia|enumerateDevices|localStorage|sessionStorage|postMessage|navigator\.clipboard|window\.mce' src --glob '!src/store/*/api/**' --glob '!src/lib/modules/**' --glob '!**/__tests__/**'
+rg -n 'fetch\(|getUserMedia|enumerateDevices|localStorage|sessionStorage|postMessage|navigator\.clipboard|window\.mce' src --glob '!src/store/*/api/**' --glob '!src/shared/api/**' --glob '!src/lib/modules/**' --glob '!**/__tests__/**'
 ```
 
 Zero hits is the definition of done. The `ripe-audit` organisation checklist runs it.
@@ -58,7 +58,7 @@ Deep implementations live in `lib/modules/` — the webview bridge with its hand
 export { installWebviewHandler, resolveBootMode, readTransportParams } from "@/lib/modules/webview";
 ```
 
-The error-reporting seam is one of these modules. A branch that reports gets `api/monitoring.ts` with exactly the report calls it uses (`export { reportFailure, reportError } from "@/lib/modules/monitoring";`). When to report and when a reason is an expected outcome: [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
+The error-reporting seam is one of these modules. Every branch reports, so its front is shared: one `src/shared/api/monitoring.ts` re-exports the report calls (`export { reportError, reportFailure, reportUnexpected, setMonitoringContext } from "@/lib/modules/monitoring";`), and every listener imports from it. A branch does not keep its own copy. When to report and when a reason is an expected outcome: [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
 
 Now the listener imports from its own `api/`, the grep rule holds, and the module can be swapped or mocked at one seam per branch. A pure codec in `lib/modules/` (the snapshot builder: state in, snapshot out, no I/O) is imported directly like any helper — the front is for the side-effecting surface only.
 
@@ -143,9 +143,9 @@ Details that matter in practice:
 - **Enums.** When the client's enum values are spelled like the union's members, the value assigns straight across and the compiler checks it. When they differ, or the client can send values the app does not know, map them in the formatter with a `switch` or a lookup object. The formatter also decides what a value the app cannot place becomes: a declared fallback member, or a wider field that a selector narrows. It never becomes a cast.
 - **Copy collections.** `[...step.options]` and `.map(toX)`, never the client's array itself, so the state owns what it holds.
 - **One operation, one api function, one formatter. Never copied.** An api function is the driver for one operation of the service. Its formatter is attached to that call, so it sits in the same file as the api function. Neither is written twice anywhere in the code.
-- **An api function that one branch uses lives in that branch's `api/`.** An api function that several branches or listeners use lives in `src/shared/api/`, one file per operation, with its formatter in the same file. Move it there when the second user appears; do not copy it into the second branch and do not import it from the first branch's `api/`.
+- **An api function that one branch uses lives in that branch's `api/`.** An api function that several branches or listeners use lives in `src/shared/api/`, with its formatter in the same file: one file per operation, or one file per entity when several operations return the same shape (next but one). Move it there when the second user appears; do not copy it into the second branch and do not import it from the first branch's `api/`.
 - **Listeners that need a different wrapper call the same api function.** When two listeners need the result shaped or wrapped differently, both call the one shared api function, get the one formatter's output, and shape it themselves.
-- **Operations that return the same shape.** When two operations carry the same shape (a list and a single read both return an order), put them in one file with the one formatter, so the formatter is still in the file of the calls it serves and is not exported across api files.
+- **Operations that return the same shape.** When two operations carry the same shape (a list and a single read both return an order), put them in one file with the one formatter, so the formatter is still in the file of the calls it serves and is not exported across api files. When the operations belong to different branches (the runs list reads runs, the live feed delivers them), that file is `src/shared/api/<entity>.ts` (`runs.ts`): it holds the formatter and every operation that returns the shape, the subscription included, and both branches import from it.
 - **Tests follow the seam.** Listener and component tests build fixtures typed as the branch's own types and replace the api function. Reducer tests use the same state-typed fixtures and replace nothing. Only the api function's own test builds client-shaped responses, because it replaces the client.
 
 ## Hardware Modules: Keyed by Id, With a Generation Counter

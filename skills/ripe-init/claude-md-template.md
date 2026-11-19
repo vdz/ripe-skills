@@ -23,10 +23,10 @@ Generate this file at the project root. Replace `PROJECT_NAME` and fill in proje
 This project follows **The Ripe Method** — a strict separation of concerns:
 
 - **Components** are passive and reactive — they read from the store and dispatch actions. No business logic, no API calls, no `useEffect` for data loading.
-- **Reducers** do simple assignment and mechanical data maintenance — an `if` may guard a data invariant (e.g. does this member exist before delete/update); never business decisions, never API calls.
+- **Reducers** do simple assignment and mechanical data maintenance — an `if` may guard a data invariant (e.g. does this member exist before delete/update); never business decisions, never API calls. A reducer never ignores an action because of a phase, a status, an attempt number or a late answer: the listener drops it. A filtered or sorted list a view iterates is `filteredItems`, computed by a listener and stored as keys.
 - **Listeners** orchestrate everything and own all business decisions — they react to actions, call pure helpers, make API calls, and dispatch results.
 - **Helpers** live in `lib/utils/` — genuinely pure, reusable functions called *from* listeners; no Redux, no decisions of their own. This keeps listeners thin and lets pure logic be unit-tested without a store. Deep implementations fronted by an `api/` function (a bridge, a codec) live in `lib/modules/`.
-- **I/O** — every network or platform call is a function in `store/<branch>/api/`, called only from a listener. `config.ts` is the one reader of `import.meta.env`.
+- **I/O** — every network or platform call is a function in `store/<branch>/api/`, or in `src/shared/api/` when more than one branch calls it, called only from a listener. Its formatter sits in the same file; neither is written twice. `config.ts` is the one reader of `import.meta.env`.
 
 ## TSX Return Statement Rules
 1. Semantic names only — no implementation names
@@ -55,8 +55,10 @@ src/
 ├── config.ts          # Bare consts; the only reader of import.meta.env
 ├── lib/
 │   ├── utils/         # Pure helpers called from listeners (no Redux)
-│   └── modules/       # Deep implementations fronted by a store/<branch>/api/ function
+│   └── modules/       # Deep implementations fronted by an api/ function
 │       └── monitoring/ # Error-reporting seam: reportError · reportFailure · reportUnexpected · setMonitoringContext
+├── shared/
+│   └── api/           # Api functions more than one branch calls; monitoring.ts is the report front
 ├── store/
 │   ├── store.ts       # reducer map + makeStore(router, preloadedState?)
 │   ├── listener.ts    # registerListener + initAppListeners
@@ -78,8 +80,8 @@ src/
 
 Added later, as the app grows: feature branches under `store/<branch>/` (with `api/`), the flow
 engine under `store/flows/`, shared controls under `components/primitives/`, client and theme
-overlays under `assets/styles/clients/` and `assets/styles/themes/`, and a `ui` branch when the
-theme becomes switchable.
+overlays under `assets/styles/clients/` and `assets/styles/themes/`, more files in `src/shared/api/` when a second branch needs an api function, and a `ui` branch with the first
+application-wide dialog (`ui.dialogs.<name>: { show }`) or when the theme becomes switchable.
 
 ## Skills to Follow
 - `building-ripe-store` — slices, actions, reducers, listeners, API functions

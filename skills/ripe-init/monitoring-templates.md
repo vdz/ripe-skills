@@ -12,13 +12,13 @@ src/lib/modules/monitoring/        the seam: four calls, one driver
 ├── driver.ts                      picks the driver — the one file a vendor driver changes
 ├── index.ts                       reportError · reportFailure · reportUnexpected · setMonitoringContext
 └── __tests__/                     the seam's behaviour, seen through the Console driver
+src/shared/api/monitoring.ts       the one front over the seam, used by every listener
 src/store/monitoring/              listener-only branch: no state, no reducer
-├── api/monitoring.ts              the branch's front over the seam
 ├── monitoring.listener.ts         sets route (and flow, step) as monitoring context
 └── __tests__/monitoring.listener.test.ts
 ```
 
-Listeners reach the seam only through their own branch's `api/monitoring.ts`, like any other side
+Listeners reach the seam only through `src/shared/api/monitoring.ts`, like any other side
 effect ([building-ripe-store → api.md → Thin Fronts](../building-ripe-store/api.md#thin-fronts-over-libmodules)).
 Components never report. A vendor driver (Sentry first) is written behind this seam by the separate
 `setup-fe-error-monitoring` skill; it adds a `<vendor>Driver.ts` and changes `driver.ts`, and no call
@@ -268,13 +268,18 @@ describe('reports outside development', () => {
 
 ---
 
-## src/store/monitoring/api/monitoring.ts
+## src/shared/api/monitoring.ts
 
-The branch's front: it re-exports exactly the calls this branch makes. A branch that reports adds
-its own `api/monitoring.ts` the same way, re-exporting the calls it uses.
+The one front over the seam. Every listener that reports imports from here; a branch does not keep
+its own copy.
 
 ```typescript
-export { setMonitoringContext } from '@/lib/modules/monitoring';
+export {
+	reportError,
+	reportFailure,
+	reportUnexpected,
+	setMonitoringContext,
+} from '@/lib/modules/monitoring';
 ```
 
 ---
@@ -288,7 +293,7 @@ source is an action this branch can listen to.
 ```typescript
 import type { Listener } from '@/store/types';
 import { setLocation } from '@/store/router/router.actions';
-import { setMonitoringContext } from './api/monitoring';
+import { setMonitoringContext } from '@/shared/api/monitoring';
 
 export const listener: Listener[] = [
 	{
@@ -307,7 +312,7 @@ export const listener: Listener[] = [
 |---|---|---|
 | `route` | this listener, on `setLocation` | from the first commit |
 | `flow`, `step` | this listener, with the entry below | when the app adds the flow engine |
-| `carrier` | the branch that learns the carrier (the session or device listener that stores it), through its own `api/monitoring.ts` | right after that listener stores it; the scaffold has no carrier, so nothing sets it yet |
+| `carrier` | the branch that learns the carrier (the session or device listener that stores it), through `@/shared/api/monitoring` | right after that listener stores it; the scaffold has no carrier, so nothing sets it yet |
 | `release` | the vendor driver, not a listener: it passes the build's release to its SDK's `release` option, and the vendor's build plugin injects the value at build time | every event carries it; the Console driver has none |
 
 **Flow and step.** When the app adds the flow engine (`building-ripe-flows`), add this entry to the
@@ -317,13 +322,14 @@ the reducer has run:
 ```typescript
 import { isAnyOf } from '@reduxjs/toolkit';
 import { flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
+import { selectCurrentStep } from '@/store/flows/flows.selectors';
 
 	{
 		matcher: isAnyOf(flowStart, flowSetCurrent),
 		effect: (action, { getState }) => {
 			if (!flowStart.match(action) && !flowSetCurrent.match(action)) return;
 			const { flowId } = action.payload;
-			const step = getState().flows.byId[flowId]?.currentStep ?? undefined;
+			const step = selectCurrentStep(getState(), flowId) ?? undefined;
 			setMonitoringContext({ flow: flowId, step });
 		},
 	},
@@ -337,10 +343,10 @@ import { flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
 import { describe, expect, it, vi } from 'vitest';
 import { loc, makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import { setLocation } from '@/store/router/router.actions';
-import { setMonitoringContext } from '../api/monitoring';
+import { setMonitoringContext } from '@/shared/api/monitoring';
 import { listener } from '../monitoring.listener';
 
-vi.mock('../api/monitoring', () => ({ setMonitoringContext: vi.fn() }));
+vi.mock('@/shared/api/monitoring', () => ({ setMonitoringContext: vi.fn() }));
 
 describe('monitoring context on setLocation', () => {
 	it('tags later reports with the route', async () => {

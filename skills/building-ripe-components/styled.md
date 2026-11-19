@@ -143,8 +143,8 @@ Both **may only redeclare tokens the foundation declares**. An invented token in
 export interface UiState {
 	/** The theme in force, rendered as `theme-<name>` on the App root. */
 	theme: ThemeName;
-	/** Which panel is open, or null when none is. */
-	openPanel: OpenPanel | null;
+	/** One declared entry per application-wide dialog. */
+	dialogs: { clearCart: { show: boolean } };
 }
 
 // store/ui/ui.selectors.ts

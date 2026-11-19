@@ -62,7 +62,7 @@ All carry a `flowId`. Defined once in `store/flows/flows.actions.ts` — never g
 
 > **Gotcha — `flowDone` leaves `currentStep` set.** A finished flow still has a live `currentStep` and stays mounted/visible. Consumers MUST read `status`, never the presence of `currentStep`, to know a flow is done (ADR-0008).
 
-> **Gotcha — `flowGoto` and `flowBack` have no free behaviour.** They are inert intents like `flowNext`. `useFlow` exposes `goTo`/`back`, but dispatching them is a no-op until the feature brain adds a case. `flowBack` in the reference brain is positional (`prevStep`) with no history stack; path-aware back is the brain's job if the feature wants it.
+> **Gotcha — `flowGoto` and `flowBack` have no free behaviour.** They are inert intents like `flowNext`. `useFlow` exposes `goTo`/`back`, but dispatching them is a no-op until the feature brain adds a case. A routed flow adds the `flowGoto` case: it is how an address that names a step reaches the brain. `flowBack` in the reference brain is positional (`prevStep`) with no history stack; path-aware back is the brain's job if the feature wants it.
 
 ## Canonical File Layout
 
@@ -101,8 +101,8 @@ The model has two altitudes. `[contract-only]` is a **tag, not a "secondary" sig
 
 | Pattern | Skill treats it as |
 |---|---|
-| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry and `rerun`, interaction (Trigger A′) and domain-event (Trigger B) advance, the post-await re-check, the inert-vs-disruptive guard rule, the state→URL format | worked example — the engine, listener and component examples are shown in full, and the flow declaration is shown in the literal-state shape this skill teaches |
-| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard, run by the feature listener), owner-altitude preflight, the async in-flight lock, the component start-latch, the engine-level default-advance listener, the per-step URL sync hook, the renovation discipline | **`[contract-only]`** — first-class; the sections describe the contract and build it from that description, with no full worked example. |
+| Engine + brain, step-as-milestone, R1 intake, R2 = a derived report, sub-flow via `flowStart`/`flowDone`, positional back, retry via re-entry and `rerun`, interaction (Trigger A′) and domain-event (Trigger B) advance, the post-await re-check, the inert-vs-disruptive guard rule, the state→URL format and the two address listeners | worked example — the engine, listener and component examples are shown in full, and the flow declaration is shown in the literal-state shape this skill teaches |
+| Owned R2 domain reducer (a `TestAtom`), the three extension-state shapes, one-way projection (MIRROR-OUT), gates-as-steps (Doorman/Switchboard, run by the feature listener), owner-altitude preflight, the async in-flight lock, the component start-latch, the engine-level default-advance listener, the renovation discipline | **`[contract-only]`** — first-class; the sections describe the contract and build it from that description, with no full worked example. |
 
 > **Declared, not generated.** Declare each flow literally in `flows.reducer.ts` `initialState`: the step order should read off the page, and a generating function obfuscates declarative logic. A `createFlowsReducer` or `.definition.ts` in a new app is an audit finding (`FLOWS-M-GENERATED-FLOWS`). A factory-shaped declaration seen elsewhere is tagged `[contract-only]`.
 
@@ -119,7 +119,7 @@ The model has two altitudes. `[contract-only]` is a **tag, not a "secondary" sig
 | Writing or extending the brain (routing, guards, async intake, retry, sub-flow resume) | [the-brain-listener.md](the-brain-listener.md) |
 | Deciding what state a flow needs (R1 vs R2, the simplicity gate) | [flow-state-model.md](flow-state-model.md) |
 | Extending a flow with feature logic/state — an owned branch, projection, or the engine's data bag | [flow-state-model.md → extending a flow](flow-state-model.md#extending-a-flow--one-coupling-rule-three-state-shapes) |
-| Giving each step its own URL, wiring browser back/forward | [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection-contract-only) |
+| Giving each step its own URL, wiring browser back/forward | [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection) |
 | Adding a precondition — permission, hardware toggle, network check | [gates-and-preflight.md](gates-and-preflight.md) |
 | Building the host and step components (FlowHost, self-gating, mount-once) | [flow-components.md](flow-components.md) |
 | Testing a flow (behavioural store test, the settle loop, re-entry coverage) | [flow-tests.md](flow-tests.md) |
@@ -131,7 +131,7 @@ A flow is not a new architecture — it is store + components + routing arranged
 
 - **`building-ripe-store`** — the brain is a `Listener[]`; the engine is a reducer branch; an R2 feature branch is an ordinary branch. Everything in that skill (the `Listener` interface, `getState()`, error handling, cross-branch placement, `createSelector`) applies unchanged. This skill adds only what's flow-specific.
 - **`building-ripe-components`** — step components follow the standard anatomy (SETUP → EARLY EXIT → RETURN → HELPERS), semantic styled components, no `useState`, no data-fetching. `if (!isActive) return null` is just the early-exit guard.
-- **`building-ripe-routing`** — a flow starts from a route: the `setLocation` bridge lets the brain start the seeded flow if idle. **By default, every screen / step / logical location gets its own URL**: one pure format constructs the URL from flow state (the URL is a one-way *projection* of flow state, never a second source of truth), and given that, browser back/forward resolve to flow intents (`popstate` → `flowBack`). See [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection-contract-only). There is no generic reusable adapter (ADR-0002); a bespoke per-app sync hook is the proven shape.
+- **`building-ripe-routing`** — a flow starts from a route: the `setLocation` bridge lets the brain start the seeded flow if idle. **By default, every screen / step / logical location gets its own URL**: one pure format constructs the URL from flow state (the URL is a one-way *projection* of flow state, never a second source of truth). The bridge effect in `App.tsx` is the only hook that touches the address. The brain reads `setLocation` as what the user asked for (start the flow, or `flowGoto` the step the address names), and a second listener writes the address when the flow moves. No component and no custom hook syncs the two. See [flow-components.md → every step gets a URL](flow-components.md#every-step-gets-a-url--the-url-is-a-projection) and [the-brain-listener.md → the address listeners](the-brain-listener.md#a-routed-flow-the-two-address-listeners).
 - **`building-ripe-tests`** — owns the harness, reducer/listener/component test shapes. [flow-tests.md](flow-tests.md) covers only the flow-specific patterns and leans on that skill for the rest.
 - **`ripe-init`** — scaffolds the store root (`store.ts`, `listener.ts`, `types.ts`). The flow engine is added on top of that scaffold; `ripe-init` does not generate it.
 - **`ripe-audit`** — audits a flow with the same store/component checklists plus `checklists/flows.md`: the engine untouched, flows declared literally (no definition/brain files), decisions in the listener, step props `{ flowId, step }`.
@@ -148,7 +148,7 @@ Flow Feature Progress:
 - [ ] R2? Only if there's a derived conclusion or domain state that isn't intake — then add the branch
 - [ ] components/<Feature>/ — host (<FlowHost flowId> + named steps) + one self-gating component per step
 - [ ] Gates? Add a gate step before the step it guards (see gates-and-preflight.md)
-- [ ] Routed app? Each step/screen gets its own URL via one pure state→URL format; popstate → flow intents (see flow-components.md)
+- [ ] Routed app? Each step/screen gets its own URL via one pure format; two listeners keep URL and flow in step, no hook in a component (see the-brain-listener.md → the address listeners)
 - [ ] Register: the flow's entry in flows.reducer.ts initialState; the listener appended to listeners: Listener[][] in listener.ts
 - [ ] Tests — reducer test asserting the literal step list (the step-order test) + behavioural store test through makeTestHarness (branch/skip/guard/retry/sub-flow/cancel/back) + re-entry coverage
 - [ ] Verify: the engine (store/flows/) was NOT edited beyond the flow's initialState entry

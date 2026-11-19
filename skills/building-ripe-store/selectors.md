@@ -68,11 +68,17 @@ export const selectAllDemos = createSelector(
 	(items, byId) => items.map((id) => byId[id]),
 );
 
+// The list a view iterates is stored, not computed here: a listener filters and
+// dispatches it (state-shape.md → Pre-computed Projections). The selector only resolves keys.
+const selectFilteredItems = (s: RootState) => s.demos.filteredItems;
+
 export const selectVisibleDemos = createSelector(
-	[selectAllDemos, selectFilter],
-	(demos, filter) => demos.filter((d) => matchesFilter(d, filter)),
+	[selectFilteredItems, selectById],
+	(filteredItems, byId) => filteredItems.map((id) => byId[id]),
 );
 ```
+
+A selector may derive a total, a flag or a label, and may resolve keys to items. It does not filter, search or sort the list a view iterates: that list is `filteredItems`, computed by a listener.
 
 ## The "Do I Need to Memoise?" Test
 

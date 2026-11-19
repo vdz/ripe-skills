@@ -49,7 +49,7 @@ ls src/shared 2>/dev/null   # if present, expect exactly api/
 **Heuristics:**
 ```bash
 for f in $(find src/lib src/store/*/api src/components -name '*.ts' -o -name '*.tsx' | rg -v '__tests__|index\.ts|\.d\.ts|\.styled\.tsx|types\.ts'); do
-  name=$(basename "$f" | sed 's/\.tsx\?$//')
+  name=$(basename "$f" | sed -E 's/\.tsx?$//')
   hits=$(rg -l "/${name}['\"]|/${name}\b" src --glob '!**/__tests__/**' | rg -v "^$f$" | wc -l)
   [ "$hits" -eq 0 ] && echo "UNIMPORTED: $f"
 done

@@ -21,7 +21,8 @@ git log --oneline -- src/store/flows/
 - Flag git history showing the engine re-edited alongside feature commits (after its initial landing / deliberate engine upgrades). Adding a flow's entry to `initialState` is a registration, not an engine edit.
 **False positives:**
 - A single engine-level default-advance listener (`[contract-only]` pattern) — allowed to exist; its *size* is graded by FLOWS-M-FAT-ENGINE-LISTENER, not here. A generic linear brain that no feature calls is dead code (see ORG-M-DEAD-MODULE).
-- Registering a new flow is an `initialState.byId` entry in `flows.reducer.ts` (with `uniqueSteps`) plus its brain in `listener.ts`.
+- Registering a new flow is its key in `initialState.items` and its `initialState.byId` entry in `flows.reducer.ts` (with `uniqueSteps`) plus its brain in `listener.ts`.
+- An engine copied before the key list was renamed declares `ids` where the canonical engine has `items` — report it as an L with the fix "rename `ids` to `items` in `types.ts`, `flows.reducer.ts` and the reducer test", not as an edited engine.
 **Fix template:** Move the feature code out: listener → `src/store/<feature>/<feature>.listener.ts`, decisions → `src/lib/utils/<feature>/`. The engine diff should revert to zero.
 
 ---
@@ -82,6 +83,27 @@ rg -n '(nextStep|stepIndex|steps\[)' src/components
 - The engine's own `flows.reducer.ts` handling `flowSetCurrent` — excluded by the glob.
 - A brain listener with a small inline `switch (currentStep)` that immediately delegates each case to a `lib/utils/<feature>/` util — canonical. If the branching *computation* itself (multi-condition routing off intake values) sits inline in the listener instead of a pure util, note it as an L (testability), not an H.
 **Fix template:** Move the decision to `src/lib/utils/<feature>/<decision>.ts` (pure, independently testable); the brain calls it and dispatches `flowSetCurrent` with the result. The component goes back to dispatching the inert intent — or, when the tap has state to settle, a domain-named interaction action (FLOWS-M-INTERACTION-AS-INTENT).
+
+---
+
+## FLOWS-H-URL-SYNC-IN-COMPONENT — A component or hook keeps the URL and a flow in step
+
+**Rule source:** building-ripe-flows/flow-components.md → "Every Step Gets a URL" rule 3, and the-brain-listener.md → "A Routed Flow: the Two Address Listeners": the only hook that touches the address is the `setLocation` bridge in `App.tsx`. The brain reads `setLocation` as an intent (`flowStart` / `flowGoto`) and a second listener writes the address with `extra.router.navigate` when the flow moves.
+**Severity:** H
+**Heuristics:**
+```
+rg -n 'useLocation|useNavigationType|popstate|useBlocker' src --glob '!src/components/App/**' --glob '!**/*.test.*'
+rg -nU 'useEffect\([^)]*\{[\s\S]{0,400}?(flowBack|flowNext|flowGoto|flowStart|navigate\()' src/components src/lib
+rg -n 'navigate\(' src/components | rg -i 'step|flow|journey'
+```
+- A hook or component that reads the location and dispatches a flow action (`flowBack`, `flowGoto`, `flowStart`) → H: a transition triggered from the view.
+- A hook or component that reads flow state and calls `navigate` so the address follows the step → H: the projection written in the view.
+- A step button that calls `navigate('/…/<step>')` to move the journey → H: the address is driving the flow from a component.
+**False positives:**
+- The bridge effect in `App.tsx` that dispatches `setLocation` (deps `[dispatch, location]`) — canonical, and excluded by the glob.
+- `useParams` for an entity id the screen shows; `useNavigate` on a button that leaves the journey for another screen (a user action, not a sync).
+- A `<Link>` / `<NavLink>` into the journey's root path.
+**Fix template:** Delete the hook. Put the journey's path format in `src/lib/utils/<feature>/journeyPath.ts` (state → path and path → step). In the feature's listener add the address → intent listener on `setLocation`, a `flowGoto` case that asks a pure util whether the step may be reached, and the flow → address listener on `flowStart`/`flowSetCurrent`/`flowDone`/`flowCancel` that calls `extra.router.navigate`. Both compare with `extra.router.state.location.pathname`.
 
 ---
 
@@ -183,6 +205,7 @@ rg -n 'steps:\s*\[' src/store/flows/flows.reducer.ts | rg -v 'uniqueSteps'
 - All entry effects safe to re-run → "OK — N/N entry listeners idempotent (overwrite-or-guard verified)"
 - All transitions decided in brains + pure modules → "OK — no nav-intent reducers, no `flowSetCurrent` from components"
 - Consequential taps named and settled in listeners → "OK — N `*Requested` interactions, each step-guarded; components dispatch `next()` only on plain linear steps"
+- URL and flow kept in step by listeners only → "OK — no location hook outside the `App.tsx` bridge; N routed flows each have an address → intent and a flow → address listener"
 - All done-detection via `status` → "OK — N consumers read `selectFlowStatus`, none test `currentStep` presence"
 - Engine listener minimal or absent → "OK — engine ships no listener" / "OK — default-advance listener maps one intent, nothing more"
 - All flow coupling through actions + selectors → "OK — N cross-branch reads all via public selectors; MIRROR-OUT projections write-only"
