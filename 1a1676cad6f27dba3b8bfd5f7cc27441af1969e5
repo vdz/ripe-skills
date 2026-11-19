@@ -1,0 +1,97 @@
+skills/building-ripe-components/patterns.md
+  c7921b5e317b6af7 191
+
+skills/building-ripe-components/styled.md
+  c7921b5e317b6af7 146-147
+
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 65,104-105,122,134,151
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 33,52,81,92,171-172,175-176,178
+
+skills/building-ripe-flows/engine.md
+  c7921b5e317b6af7 15,39-40,132,285,291
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 19,256,258,262,265,268-269,271-281,285-288,290,292-294
+
+skills/building-ripe-flows/flow-tests.md
+  c7921b5e317b6af7 9,18,75,186-212
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 8,21,55,66-67,293-388,429-432
+
+skills/building-ripe-routing/navigation.md
+  c7921b5e317b6af7 63-65
+
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 304,306,310-311,316,361
+
+skills/building-ripe-store/api.md
+  c7921b5e317b6af7 44,47,61,146,148
+
+skills/building-ripe-store/creating-a-branch.md
+  c7921b5e317b6af7 216,233
+
+skills/building-ripe-store/listeners.md
+  c7921b5e317b6af7 38,560,564,583-584,591-592,595,597-599,605-606,609,616-618,621-626,636,663,715
+
+skills/building-ripe-store/selectors.md
+  c7921b5e317b6af7 71-74,76-77,81-82
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 25,48-55,193,204,212,238,332
+
+skills/building-ripe-tests/SKILL.md
+  c7921b5e317b6af7 144,268
+
+skills/building-ripe-tests/listener-tests.md
+  c7921b5e317b6af7 213,225,262
+
+skills/ripe-audit/checklists/components.md
+  c7921b5e317b6af7 41,121
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 24-25,89-109,208
+
+skills/ripe-audit/checklists/organisation.md
+  c7921b5e317b6af7 52
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 14,16,22,77,129,135,147,225-288,294,296,302,304-305
+
+skills/ripe-init/SKILL.md
+  c7921b5e317b6af7 94-96
+
+skills/ripe-init/claude-md-template.md
+  c7921b5e317b6af7 26,29,58,60-61,83-84
+
+skills/ripe-init/monitoring-templates.md
+  c7921b5e317b6af7 15,21,271,273-274,277-282,296,315,325,332,346,349
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "988563f42d7eb03df1961bbc623f7dab14f4d32f",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 384,
+      "total_deletions": 110,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
