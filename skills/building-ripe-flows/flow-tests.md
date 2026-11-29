@@ -185,30 +185,67 @@ expect(selectReport(store.getState())).toMatchObject({ freedGB: 1.2 });
 
 ## Address Listeners
 
-A routed flow's address listeners compare with the router the harness hands them, so a test arrives at an address the way the app does: move the router, then dispatch `setLocation` with the router's location. A bare `setLocation({ location: loc('/troubleshoot/battery') })` names an address the router is not at, and the listener drops it as an older one.
+A routed flow's address listeners compare with the router the harness hands them, and they go back in history. So the test gives the router a history, and reports every location the router reaches the way the `App.tsx` bridge does. A bare `setLocation({ location: loc('/troubleshoot/battery') })` names an address the router is not at, and the listener drops it as an older one.
 
 ```typescript
-const harness = makeTestHarness([...troubleshootListener, ...cleanupListener]);
-const arrive = async (path: string, opts?: { replace?: boolean }) => {
-	await harness.router.navigate(path, opts);
-	harness.store.dispatch(setLocation({ location: harness.router.state.location }));
-	await settle();
-};
-const addressOf = () => harness.router.state.location.pathname;
+const router = createMemoryRouter([{ path: '*' }], { initialEntries: ['/home', '/devices'], initialIndex: 1 });
+const harness = makeTestHarness([...troubleshootListener, ...cleanupListener], { router });
+
+// the bridge: every location the router reaches becomes a setLocation
+let last = router.state.location.key;
+router.subscribe(({ location }) => {
+	if (location.key === last) return;
+	last = location.key;
+	harness.store.dispatch(setLocation({ location }));
+});
+
+const go = async (path: string) => { await router.navigate(path); await settle(); };          // a link inside the app
+const back = async (delta = -1) => { await router.navigate(delta); await settle(); };         // browser Back; `back(1)` is Forward
+const send = async (action: UnknownAction) => { harness.store.dispatch(action); await settle(); };
+const addressOf = () => router.state.location.pathname;
+const keyOf = () => router.state.location.key;                                                // which entry the router is on
 ```
+
+`location.key` names a history entry. Two readings of the same key prove the router is back on the same entry, and not on a second copy of the page.
 
 | Capability | The test |
 |---|---|
-| **Route-start** | `arrive('/troubleshoot')` starts the flow and the address becomes the first step's, with `historyAction` `Replace` |
-| **Fresh run** | on a completed flow, `arrive('/troubleshoot')` starts again at the first step with empty `data`; `arrive('/troubleshoot/battery')` on a completed flow is replaced with the result path |
-| **Progress is pushed** | `flowNext` from `triage` moves the address to the next step's path, with `historyAction` `Push` |
-| **Back by address** | on `battery`, `arrive('/troubleshoot/triage')` lands the flow on `triage`; the address stays `/troubleshoot/triage` and `historyAction` is not `Replace` |
-| **Refused address** | on `triage`, `arrive('/troubleshoot/summary')` leaves the flow on `triage`, replaces the address with `/troubleshoot/triage`, and opens the refusal dialog when the journey has one (`ui.dialogs.stepRefused.show`) |
+| **Route-start** | `go('/troubleshoot')` starts the flow; the address becomes the first step's with `NavigationType.Replace`, and the entry's state is `{ trail: [], behind: true }` |
+| **Fresh run** | on a completed flow, `go('/troubleshoot')` starts again at the first step with empty `data` |
+| **Progress is pushed** | `flowNext` from `triage` moves the address to the next step's path with `NavigationType.Push`, and the entry's `trail` ends with `triage` |
+| **Back leaves from the first step** | on the first step, `back()` lands on `/devices` |
+| **Back by address** | on `battery`, `back()` lands the flow on `triage` at `/troubleshoot/triage` |
+| **In-app Back is the same** | on `battery`, `flowBack` puts the router on the `triage` entry (same key as before the push) with `NavigationType.Pop`; one more `back()` leaves the journey |
+| **Jump back** | two steps on, an approved `flowGoto` to the first step goes back two entries; no new entry |
+| **Refused Forward** | `back()`, then `back(1)`: the flow stays, and `keyOf()` is the key from before the Forward |
+| **Refused address** | on `triage`, `go('/troubleshoot/summary')` leaves the flow on `triage`, replaces the address with `/troubleshoot/triage`, and opens the refusal dialog when the journey has one (`ui.dialogs.stepRefused.show`) |
+| **Done** | after the last step the address is the result path; one `back()` lands on `/devices` |
+| **Cancel returns to the origin** | opened by `go` from `/devices`, `flowCancel` on a later step lands on `/devices` with the entry's own key; one `back()` lands on `/home` |
+| **Cancel with nothing behind** | history starts on `/troubleshoot/triage` (a cold link): `flowCancel` replaces that entry with the cancelled path |
+| **Forward after the end** | after done, `back(1)` into an old step entry returns to the result entry (same key); after a cancel, to the origin page |
+| **Refresh** | a new router whose `initialEntries` carry the saved `state` values, with the flow preloaded: in-app Back, done and cancel behave as above |
+| **Cold open on a later step** | flow preloaded on `battery`, history `['/home', '/troubleshoot/battery']`: `flowBack` shows `triage` in the same entry (`NavigationType.Replace`), and `back()` lands on `/home` |
 | **Older address dropped** | dispatch `setLocation({ location: loc('/troubleshoot/triage') })` while the router is at `/troubleshoot/battery`: the flow stays on `battery` |
 | **Another screen** | with the router at `/settings`, a `flowSetCurrent` for this flow leaves the address alone |
-| **Two actions, one turn** | the move onto the terminal step (its `flowSetCurrent` and `flowDone`) calls `navigate` once, with the result path |
+| **Two actions, one turn** | the move onto the terminal step (its `flowSetCurrent` and `flowDone`) ends on the result path in the journey's first entry; one `back()` leaves the journey |
 
-The pure format gets its own table test (`troubleshootPath` for each status, `matchTroubleshootPath` for a step, the bare root, an unknown segment and another screen's path).
+A memory router goes back at once; a browser goes back one task later. To run the end-of-journey tests with the browser's timing, build the router over a history whose `go` is delayed (React Router 6 keeps both functions in `@remix-run/router`, which `react-router-dom` installs):
+
+```typescript
+import { createMemoryHistory, createRouter } from '@remix-run/router';
+
+/** A router whose Back and Forward land in a later task, as a browser's do. */
+function browserLikeRouter(entries: string[]) {
+	const history = createMemoryHistory({ initialEntries: entries, initialIndex: entries.length - 1 });
+	const go = history.go.bind(history);
+	history.go = (delta) => {
+		setTimeout(() => go(delta), 0);
+	};
+	return createRouter({ history, routes: [{ path: '*' }] }).initialize();
+}
+```
+
+The pure helpers get table tests of their own: `troubleshootPath` for each status, `matchTroubleshootPath` for a step, the bare root, an unknown segment and another screen's path; and `journeyHistory` for an entry with no record, `stepEntry` on top of a record, and `entriesBackTo` for a step in the trail, a repeated step and a missing one.
 
 ## Pure-util Tests
 

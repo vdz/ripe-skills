@@ -7,6 +7,7 @@
 - Wondering whether React 19 / the React Compiler makes `createSelector` unnecessary
 
 ## Contents
+- The shape that performs best
 - When you need a named selector (and when you don't)
 - Plain function vs memoised — the mechanical choice
 - The "do I need to memoise?" test
@@ -15,6 +16,41 @@
 - Inputs are the fields you read, not the branch — the stable reader
 
 For the upstream question — whether a value belongs in state at all or should be derived — see [state-shape.md → What Belongs in State vs Selectors](state-shape.md#what-belongs-in-state-vs-selectors). For testing derived selectors, see the `building-ripe-tests` skill.
+
+## The Shape That Performs Best
+
+`useAppSelector` does not cache. After every dispatched action, in any branch, it runs the selector again and compares the result with the previous one by `===`. The component re-renders only when the two differ. So a selector has two costs:
+
+- **Run cost.** The body runs once per action for every mounted component that uses it.
+- **Re-render cost.** A result that is a new reference re-renders the component, even when nothing it shows changed.
+
+Five rules keep both at the minimum:
+
+1. **Return a value that already exists in state, or a primitive.** A field, an item looked up by key, a number, a string, a boolean. The reference stays the same until a reducer replaces it, so the comparison is exact and the body costs one property lookup. Inline or named makes no difference to performance here, and `createSelector` around such a read only adds a cache lookup.
+2. **Never build an object or array inside the selector.** `(s) => ({ a: s.x.a, b: s.y.b })` is a new reference on every run, so the component re-renders on every action. Taking several fields from one object that exists in state is fine, and reads well: select the object and destructure it. The component then re-renders when that object changes, so select the smallest object that holds the fields (an item, a sub-object), not a whole branch that changes often. Values from different places take one call each; do not pass `shallowEqual` to make a built object work.
+3. **A rendered list reads keys; each row reads its own item.** The parent selects the key list (`items` or `filteredItems`) and passes each key down. The row selects `byId[key]`. When one item changes, one row re-renders and the parent does not.
+4. **A body that walks a collection or builds a new value is a `createSelector`.** That covers `.map / .filter / .reduce / .find / .some`, a loop, an object or array literal, a spread, and a returned function. Memoised, the body runs only when one of its inputs changed instead of on every action, and it returns the same reference until then. Declare it once at module level in `<branch>.selectors.ts`, never inside a component.
+5. **Inputs are the fields the result depends on, not the branch.** See [the stable reader](#inputs-are-the-fields-you-read-not-the-branch--the-stable-reader) below.
+
+```typescript
+// ✅ Parent reads keys, row reads its item
+const runIds = useAppSelector((s) => s.runs.filteredItems);
+// … <RunRow key={id} runId={id} />
+
+// in RunRow
+const run = useAppSelector((s) => s.runs.byId[runId]);
+
+// ✅ Several fields from one object that exists in state
+const { name, status, startedAt } = useAppSelector((s) => s.runs.byId[runId]);
+
+// ❌ An object built in the selector: re-renders on every dispatch in the app
+const { status, agentName } = useAppSelector((s) => ({ status: s.runs.status, agentName: s.agents.byId[id].name }));
+
+// ❌ Memoising a field read: same result as the plain read, plus a cache lookup
+export const selectStatus = createSelector([(s: RootState) => s.runs.status], (status) => status);
+```
+
+Both libraries warn about these mistakes in a development build. React-Redux logs "returned a different result when called with the same parameters" for a selector that builds a new reference. Reselect logs "result function returned its own inputs without modification" for a `createSelector` that memoises a plain read. Fix the selector when either appears; do not silence the check.
 
 ## When You Need a Named Selector (and When You Don't)
 
@@ -27,71 +63,91 @@ const shorthand = useAppSelector((s) => s.current.shorthand);
 ```
 
 Named selectors in `<branch>.selectors.ts` earn their place when they're:
-- **Branch-level useful** — `selectAllDemos`, `selectVisibleDemos`, `selectItems` — anything multiple components or listeners read.
-- **Derived / computed** — anything that calls `.map / .filter / .slice / .sort / .reduce` returning a non-primitive, or builds a fresh object/array.
+- **Branch-level useful** — `selectAllDemos`, `selectHiddenCount`, `selectItems` — anything multiple components or listeners read.
+- **Derived / computed** — anything that walks a collection (`.map / .filter / .slice / .reduce / .find / .some`) or builds a fresh object/array. These are always named, because they are always `createSelector` at module level.
 - **Documented** — names like `selectIsLoaded` carry semantic meaning that's worth lifting out of the inline arrow.
 
 If a read is used in exactly one place and is just a slice read, inline is fine. Don't pre-emptively name everything.
+
+### Any read may cross branches
+
+The store is one global state, and its main advantage is that anything can read anything from anywhere. A component, a selector or a listener reads whatever it needs from any branch:
+
+```typescript
+// ✅ A component of one feature reads another feature's branch
+const tool = useAppSelector((s) => s.tools.byId[name]);
+
+// ✅ One branch's selector reads another branch
+export function selectRunAgent(state: RootState, runId: string): Agent | undefined {
+	const run = state.runs.byId[runId];
+	return run ? state.agents.byId[run.agentId] : undefined;
+}
+```
+
+- **When a named selector already returns the value, use it.** Do not write the same read a second time beside it.
+- **When none does, read the state inline or add a named selector, whichever is simpler to read.** Both are fine. A selector that only wraps one slice read for one caller makes the code harder to follow, so do not add one for the sake of a boundary.
+- **Reading is free; changing is not.** State changes only through an action, whoever reads it.
 
 ## Plain Function vs Memoised — the Mechanical Choice
 
 When you DO write a named selector, the choice between plain function and `createSelector` is mechanical.
 
-**Plain function selectors** — for direct slice reads, lookups by id, and primitive returns. These return either a reference that already lives in state (passes `===` against itself until the reducer reassigns it) or a primitive computed from state. `useSelector`'s strict-equality check won't see a phantom change.
+**Plain function selectors** — for direct slice reads, lookups by key, and primitives computed without walking a collection. These return either a reference that already lives in state (passes `===` against itself until the reducer reassigns it) or a primitive. The body costs a property lookup, so running it on every action is free.
 
 ```typescript
 // Direct slice read — same array reference until reducer reassigns
 export const selectDemos = (s: RootState) => s.demos.items;
 
-// Lookup by id — returns an existing object reference
+// Lookup by key — returns an existing object reference
 export const selectDemoById = (s: RootState, id: string) =>
 	s.demos.byId[id] ?? null;
 
-// Primitive — re-renders only when the number itself changes
-export const selectVisibleCount = (s: RootState) =>
-	s.demos.items.filter((id) => !s.demos.byId[id].hidden).length;
+// Primitive from a field — no walk
+export const selectDemoCount = (s: RootState) => s.demos.items.length;
+export const selectIsLoaded = (s: RootState) => s.demos.status === 'loaded';
 ```
 
-**Memoised selectors** — for derived arrays, objects, and computed structures. The moment a selector calls `.map / .filter / .slice / .sort / .reduce` returning a non-primitive, or builds a fresh `{ }` or `[ ]` literal, it returns a new reference on every call. Without memoisation, every `useSelector` consumer re-renders on every store update — including dispatches that touched a totally unrelated branch.
+**Memoised selectors** — for anything that walks a collection or builds a new value. A selector that builds an array or object returns a new reference on every call, so without memoisation every consumer re-renders on every store update — including dispatches that touched a totally unrelated branch. A selector that walks a collection and returns a primitive causes no re-render, but un-memoised it repeats the walk on every action in the app; memoised, it walks only when its inputs changed.
 
 ```typescript
 import { createSelector } from '@reduxjs/toolkit';
 
 // Cheap input selectors (not exported)
-const selectItems  = (s: RootState) => s.demos.items;
-const selectById   = (s: RootState) => s.demos.byId;
-const selectFilter = (s: RootState) => s.demos.filter;
+const selectItems = (s: RootState) => s.demos.items;
+const selectById  = (s: RootState) => s.demos.byId;
 
-// Derived — memoised
+// A total: walks the collection, returns a primitive
+export const selectHiddenCount = createSelector(
+	[selectItems, selectById],
+	(items, byId) => items.filter((id) => byId[id].hidden).length,
+);
+
+// Keys resolved to items, for a consumer that needs the whole collection at once
+// (a chart, an export, a listener). A rendered list does not use this: its parent
+// reads the keys and each row reads its own item.
 export const selectAllDemos = createSelector(
 	[selectItems, selectById],
 	(items, byId) => items.map((id) => byId[id]),
 );
-
-// The list a view iterates is stored, not computed here: a listener filters and
-// dispatches it (state-shape.md → Pre-computed Projections). The selector only resolves keys.
-const selectFilteredItems = (s: RootState) => s.demos.filteredItems;
-
-export const selectVisibleDemos = createSelector(
-	[selectFilteredItems, selectById],
-	(filteredItems, byId) => filteredItems.map((id) => byId[id]),
-);
 ```
 
-A selector may derive a total, a flag or a label, and may resolve keys to items. It does not filter, search or sort the list a view iterates: that list is `filteredItems`, computed by a listener.
+A selector may derive a total, a flag or a label, and may resolve keys to items. It does not filter, search or sort the list a view iterates: that list is `filteredItems`, computed by a listener and stored (state-shape.md → Pre-computed Projections).
 
 ## The "Do I Need to Memoise?" Test
 
 Answer **yes** if any are true:
-- The body calls `.map / .filter / .slice / .sort / .concat / .flat / .reduce` returning a non-primitive
+- The body walks a collection: `.map / .filter / .slice / .concat / .flat / .reduce / .find / .some / .every / .includes`, `Object.keys / values / entries`, or a loop. This holds even when the result is a primitive.
 - The body returns a `{ ... }` or `[ ... ]` literal built on the fly
 - The body spreads (`{ ...x }` or `[ ...x ]`) to produce its return value
+- The body returns a function
 
 Answer **no** (plain function selector OR inline `useAppSelector` arrow) for:
 - Direct slice read: `(s) => s.x.y`
-- Lookup by id: `(s, id) => s.x.byId[id]`
-- Primitive return: `(s) => s.items.length` or `(s) => s.x.status === 'loaded'`
+- Lookup by key: `(s, id) => s.x.byId[id]`
+- Primitive from a field: `(s) => s.items.length` or `(s) => s.x.status === 'loaded'`
 - Conditional choice between existing refs: `(s) => s.demos.byId[s.current.shorthand] ?? s.demos.items[0]`
+
+Never wrap a "no" in `createSelector`. It returns the same result as the plain read and adds a cache lookup.
 
 ## React 19 / React Compiler — Does It Replace `createSelector`?
 

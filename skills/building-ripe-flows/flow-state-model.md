@@ -51,17 +51,17 @@ Before adding a reducer to a flow, confirm it has genuine R2 state. If everythin
 
 *This is the heart of extensibility: a flow driven by the generic engine, extended with feature logic whose state may sit in a different branch. One rule governs all of it.*
 
-> **The coupling rule (ADR-0005):** a feature couples to a flow **only through the actions it dispatches and the selectors it exposes** — no code reaches into another branch's raw shape. **Where the extension's *state* lives is a separate decision, made by the engineer** — there are three sanctioned shapes, and choosing between them is judgment, not doctrine.
+> **The coupling rule (ADR-0005):** a feature **changes** a flow only through the engine's actions, and other code changes the feature's state only through the feature's actions. **Reading is free:** a listener, a selector or a component reads any branch, the flow included. When a selector already returns the value (`selectFlow`, `selectStepData`), use it; when none does, read the state directly ([building-ripe-store → Any read may cross branches](../building-ripe-store/selectors.md#any-read-may-cross-branches)). **Where the extension's *state* lives is a separate decision, made by the engineer** — there are three sanctioned shapes, and choosing between them is judgment, not doctrine.
 
 | | Shape | Example | Reach for it when |
 |---|---|---|---|
 | **A** | **Owned domain branch + one-way projection out.** The feature owns a reducer (the atom is the source of truth) and MIRRORS a generic summary into `flows.data` for foreign listeners — never reading it back. | a `diagnostics` branch owning one `TestAtom` per test ([below](#the-r2-amendment--an-owned-domain-reducer-contract-only)) | The feature has genuine domain state with an in-step lifecycle (running → done → retried) that other features only *observe*. |
 | **B** | **No branch at all — verdicts live in the engine's data bag.** Decision logic is pure utils + a listener; each step's verdict is written into `flows.data[step]` via `setStepData` and read back with `selectStepData`. | `troubleshoot`'s step results — `data.battery.ok`, `data.connectivity.connected` — decided by `decide.ts` and the listener | The extension is *decision logic*, and everything it produces is genuinely step-scoped. The default: no new branch to justify. |
-| **C** | **Owned domain branch that also *reads* the flow's intake.** The feature owns its branch (device dimensions, a pricing pipeline) and pulls the flow's verdict table through the engine's public selectors to do its job. | a `diagnostics` branch keyed by its own check ids — `{ checks: Record<CheckId, CheckState> }`, every check present from the first render, no ordering of its own — that learns which check a step is through one bridge (`isInteractiveCheck(step)`) and mirrors nothing back into `flows.data`; or a pricing branch whose listener reads the verdicts through a public selector to price | The feature owns state of its own **and** needs the flow's intake as input (pricing needs the verdicts). The read goes through public selectors — that is what keeps it legal. |
+| **C** | **Owned domain branch that also *reads* the flow's intake.** The feature owns its branch (device dimensions, a pricing pipeline) and pulls the flow's verdict table through the engine's selectors to do its job. | a `diagnostics` branch keyed by its own check ids — `{ checks: Record<CheckId, CheckState> }`, every check present from the first render, no ordering of its own — that learns which check a step is through one bridge (`isInteractiveCheck(step)`) and mirrors nothing back into `flows.data`; or a pricing branch whose listener reads the verdicts to price | The feature owns state of its own **and** needs the flow's intake as input (pricing needs the verdicts). The engine's selectors already return the intake, so the read uses them. |
 
 Notes that keep the shapes honest:
 
-- **"One-way" is a property of shape A's projection, not a universal law.** A's mirror must never be read back by its producer (drift). C reads flow data *by design* — through the engine's public selectors, which is exactly what the coupling rule permits. Don't cargo-cult "never read flow data" onto shape C.
+- **"One-way" is a property of shape A's projection, not a universal law.** A's mirror must never be read back by its producer (drift). C reads flow data *by design*, and the coupling rule lets any code read any state. Don't cargo-cult "never read flow data" onto shape C.
 - **The shapes compose in one app.** Eligibility verdicts can sit in the bag (B) while a pricing branch pulls them through selectors (C) beside them. Pick per feature, not per project.
 - **B is the default.** A and C must justify their branch through the [simplicity gate](#the-simplicity-gate) below.
 
@@ -102,12 +102,12 @@ If your flow is a wizard collecting answers, you are not here — you are at R1 
 Under the coupling rule, shape A has three seam directions:
 
 - **DRIVE-IN** — dispatch engine/feature actions (`testStart`/`testDone` from the step component).
-- **READ-IN** — selectors return *view-models*, not raw shape (`selectProgress` returns a memoised tally, not the atom map; the retry *ceiling* is enforced in the `useRetry` view-model, not the reducer).
+- **READ-IN** — the feature offers selectors that return *view-models* where a consumer would otherwise compute them again (`selectProgress` returns a memoised tally, not the atom map; the retry *ceiling* is enforced in the `useRetry` view-model, not the reducer).
 - **MIRROR-OUT** — the feature writes a generic `{ status, verdict }` summary into `flows.data[step]` via `setStepData`, purely so foreign listeners that speak only generic step-data can react.
 
 The projection is **duplicated truth by design and must stay one-way**: the atom is authoritative; `flows.data` is a mirror the feature *writes* and *never reads back*. Nothing in the type system enforces this — a reviewer holds the invariant. The *listener-side* rule for where to guard the projection vs the cursor move (inert vs disruptive) is in [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule).
 
-Why one-way *here*: adding a consumer (telemetry, a progress widget) means subscribing to the same events/selectors; the producer never changes. Read the mirror back and the two stores drift. (A shape-C feature reading flow data through public selectors is a different, legal thing — see the table above.)
+Why one-way *here*: adding a consumer (telemetry, a progress widget) means subscribing to the same events/selectors; the producer never changes. Read the mirror back and the two stores drift. (A shape-C feature reading flow data is a different, legal thing — see the table above.)
 
 ## The Simplicity Gate
 

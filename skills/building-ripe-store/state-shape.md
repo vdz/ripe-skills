@@ -47,11 +47,11 @@ Why both?
 
 ### One source of truth, and the structures that assist it
 
-`byId` is the one source of truth for an item. Every other structure a branch keeps about its items is an **assisting structure**: `items` for order, an index by another key (`itemsByAgent`), a projection (`filteredItems`). Three rules keep them honest:
+`byId` is the one source of truth for an item. Every other structure a branch keeps about its items is an **assisting structure**: `items` for order, and any further record of items: a grouping by another key (`itemsByAgent`), a filtered or sorted list (`filteredItems`). Three rules keep them honest:
 
 1. **An assisting structure holds keys, never the item.** Nothing in state holds a second copy of an item or of one of its fields: not another branch, not a per-screen slot, not a flow's step data. A journey that follows a run stores `runId` and reads the run through the runs selectors; it does not store `runStatus` or `spendUsd` beside it.
-2. **A reducer changes an assisting structure together with the source, mechanically.** The case that adds an item to `byId` also pushes its key to `items` and to any index; the case that removes it removes the key everywhere. No decision is involved, so it is reducer work, and it happens in the same case so the structures cannot drift.
-3. **A projection that needs a decision is computed by a listener and stored by a reducer.** Filtering, searching and sorting are business logic, so the listener computes `filteredItems` and dispatches it ([below](#pre-computed-projections-filtereditems)). The reducer still does the mechanical part itself: when an item is removed, the same case drops its key from `filteredItems`.
+2. **A reducer keeps `items` together with `byId`, mechanically.** The case that adds an item to `byId` also pushes its key to `items`; the case that removes it removes the key from `items` and from every other record that holds it. No decision is involved, so it is reducer work, and it happens in the same case so the two cannot drift.
+3. **Every other record of items is computed by a listener and stored by a reducer.** Which items belong to a record is business logic, whether the record is a grouping (`itemsByAgent`), a filtered, searched or sorted list (`filteredItems`), or a record that spans branches. The listener computes it and dispatches it ([below](#pre-computed-projections-filtereditems)); the reducer assigns it. The record holds keys only, and whoever needs the items reads each one by its key, directly from the branch that owns it. The listener computes and dispatches before its first `await`, so the record is current in the same turn as the change that caused it.
 
 ### Rendering in order:
 ```typescript
@@ -168,6 +168,8 @@ state.products.filteredItems.map((id) => state.products.byId[id])
 
 **When the filter needs another branch's facts,** nothing changes: the same listener also matches that branch's actions and reads that branch through its selectors. The list of agents with a run in progress is recomputed by the agents listener when a run changes; the agents reducer still only stores the list it is given. Do not move the list into a selector because "the reducer cannot see the other branch".
 
+**A grouping is the same pattern.** A record of items by another key (`runsByAgent: Record<string, string[]>`) is computed by a listener that matches every action that can change it, and stored by one reducer case. It holds the items' keys; the component that renders a group reads each item by its key from the branch that owns it.
+
 This is the "Cache on mutation, not read" rule applied to projections: the work is done once, when something changes, and the view stays dumb.
 
 **Naming.** `items` / `filteredItems` are the defaults. When a more specific noun fits the branch, rename consistently — `products` / `filteredProducts`, `orders` / `filteredOrders`. Never `ids` / `filteredIds`.
@@ -243,12 +245,13 @@ state.cart.totalPrice = items.reduce(...)
 state.cart.itemCount = items.length
 
 // ✅ Correct — computed in selectors
-export const selectCartTotal = (state: RootState) =>
-	state.cart.items.reduce(
-		(sum, id) => sum + (state.cart.byId[id]?.price ?? 0),
-		0
-	);
+// Walks the collection, so it is memoised: it runs only when items or byId change
+export const selectCartTotal = createSelector(
+	[(state: RootState) => state.cart.items, (state: RootState) => state.cart.byId],
+	(items, byId) => items.reduce((sum, id) => sum + (byId[id]?.price ?? 0), 0),
+);
 
+// Reads a field, so it is a plain read
 export const selectCartItemCount = (state: RootState) =>
 	state.cart.items.length;
 ```

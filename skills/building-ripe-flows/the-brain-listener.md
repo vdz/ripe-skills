@@ -19,6 +19,7 @@
 - Sub-flow resume on the child's `flowDone`
 - Conclude and cancel
 - A routed flow: the two address listeners
+  - Back navigation: the journey's history record
 - The inert-vs-disruptive guard rule
 - Re-entry is replay — the contract
 - Common mistakes
@@ -100,6 +101,7 @@ Rules that make this readable:
 
 - **The `switch` reads `currentStep`; each case delegates to a pure util.** `routeFromTriage`, `afterSubsystem` are in `lib/utils/troubleshoot/decide.ts` and take plain data, return a step id. No Redux in the decision, so it's unit-testable on its own.
 - **The one move is always `flowSetCurrent`.** The `go` helper is the only writer. `flowNext` never writes state itself.
+- **Everyone else asks.** `flowNext`, `flowBack` and `flowGoto` are requests: a component may dispatch one, and so may any listener. A step's own listener (an entry probe, an interaction, a watcher of a run) never dispatches `flowSetCurrent` to another step, even when the destination looks obvious ("the test failed, go back to the policy"). It asks with an intent, or dispatches its domain event (`testRunFailed`) and the brain routes it. Otherwise the order of the steps is written in two places, and the second one skips the brain's checks.
 - **`nextStep(flow)` is the linear fallback** — a pure positional helper from the engine. Cases that aren't special fall through to it.
 
 ## Guards Are `return undefined`
@@ -296,7 +298,19 @@ When every step has its own URL ([flow-components.md → every step gets a URL](
 
 **`flowSetCurrent` has the last word.** A step is the current step only because `flowSetCurrent` set it. An address asks; it never moves the flow. The listener reads the address, the brain decides, and when `flowSetCurrent` did not move the flow to the step the address names, the address goes back to the step that was set.
 
-**Address → intent.** `setLocation` is what the user asked for: a typed address, a link, browser Back. The listener reads the address with the journey's one format and turns it into a flow action. It replaces the plain route-start listener (#1).
+**Every entry the journey writes carries a record.** The record is what makes Back, Forward and the end of the journey land where the user expects. The listeners below write it and read it; [back navigation](#back-navigation-the-journeys-history-record) explains it and holds the two helper files.
+
+```typescript
+import { NavigationType } from 'react-router-dom';
+import { entriesBackTo, isJourneyEntry, journeyBehind, journeyTrail, startEntry, stepEntry } from '@/lib/utils/journeyHistory';
+import { leftEntry } from '@/lib/modules/router/leftEntry';
+
+const isFlowMove = isAnyOf(flowStart, flowSetCurrent, flowDone, flowCancel);
+/** Backstop: a go-back that never lands must not hold the listener open. */
+const POP_WAIT_MS = 1000;
+```
+
+**Address → intent.** `setLocation` is what the user asked for: a typed address, a link, browser Back or Forward. The listener reads the address with the journey's one format and turns it into a flow action. It replaces the plain route-start listener (#1).
 
 ```typescript
 {
@@ -304,8 +318,8 @@ When every step has its own URL ([flow-components.md → every step gets a URL](
 	effect: async (action, api) => {
 		if (!setLocation.match(action)) return;
 		const { pathname } = action.payload.location;
-		const here = () => api.extra.router.state.location.pathname;
-		if (pathname !== here()) return;                                    // an older address: the newer one brings its own setLocation
+		const { router } = api.extra;
+		if (pathname !== router.state.location.pathname) return;            // an older address: the newer one brings its own setLocation
 		const flow = selectFlow(api.getState(), FLOW_ID);
 		if (!flow) return;
 		const address = matchTroubleshootPath(pathname, flow.steps);
@@ -321,8 +335,36 @@ When every step has its own URL ([flow-components.md → every step gets a URL](
 		const resolved = selectFlow(api.getState(), FLOW_ID);
 		if (!resolved) return;
 		const canonical = troubleshootPath(resolved);
-		// flowSetCurrent did not set the step this address names (the brain refused, or it names no step): put the address back
-		if (canonical !== here()) await api.extra.router.navigate(canonical, { replace: true });
+		const { location, historyAction } = router.state;
+		if (canonical === location.pathname) return;
+		// From here: flowSetCurrent did not set what this address names (the brain refused, or it names no step).
+		if (address.entry) {
+			// the root resumes an active journey: this entry becomes the visit's first
+			await router.navigate(canonical, { replace: true, state: startEntry(historyAction === NavigationType.Push) });
+			return;
+		}
+		const trail = journeyTrail(location.state);
+		if (resolved.status === 'active' && resolved.currentStep !== null) {
+			// a refused Forward: an entry behind this one shows the current step. Go back to it; do not write a second copy
+			const n = entriesBackTo(location.state, resolved.currentStep);
+			if (n > 0) {
+				await router.navigate(-n);
+				return;
+			}
+		} else if (resolved.status !== 'active' && isJourneyEntry(location.state)) {
+			// an old entry of a finished journey (reached by Forward): go back to where the journey ended
+			if (resolved.status === 'cancelled' && journeyBehind(location.state)) {
+				await router.navigate(-(trail.length + 1));
+				return;
+			}
+			if (trail.length > 0) {
+				await router.navigate(-trail.length);
+				return;
+			}
+		}
+		// anything else (a typed address, an entry with no record, a refused Back) is corrected in place.
+		// The entry keeps its record, because it stays where it is in history.
+		await router.navigate(canonical, { replace: true, state: location.state });
 	},
 },
 ```
@@ -359,30 +401,157 @@ export const mayReturnTo = (flow: FlowInstance, step: string): boolean => {
 
 ```typescript
 {
-	matcher: isAnyOf(flowStart, flowSetCurrent, flowDone, flowCancel),
+	matcher: isFlowMove,
 	effect: async (action, api) => {
-		if (!isAnyOf(flowStart, flowSetCurrent, flowDone, flowCancel)(action) || !isMine(action.payload.flowId)) return;
+		if (!isFlowMove(action) || !isMine(action.payload.flowId)) return;
 		const flow = selectFlow(api.getState(), FLOW_ID);
 		if (!flow) return;
-		const here = api.extra.router.state.location.pathname;
-		if (matchTroubleshootPath(here, flow.steps) === null) return;       // the user is on another screen: leave its address alone
+		const { router } = api.extra;
+		const { location } = router.state;
+		const shown = matchTroubleshootPath(location.pathname, flow.steps);
+		if (shown === null) return;                                         // the user is on another screen: leave its address alone
 		const canonical = troubleshootPath(flow);
-		if (canonical === here) return;                                     // the move came from the address: nothing to write
-		await api.extra.router.navigate(canonical, { replace: flowStart.match(action) });
+		if (canonical === location.pathname) return;                        // the move came from the address: nothing to write
+		if (flowStart.match(action)) {
+			// the root (or a cold link) becomes the journey's first entry; Back from it leaves the journey
+			await router.navigate(canonical, { replace: true, state: startEntry(router.state.historyAction === NavigationType.Push) });
+			return;
+		}
+		if (flowSetCurrent.match(action)) {
+			// finished in the same turn: the done or cancel effect writes the address
+			if (flow.status !== 'active' || flow.currentStep === null) return;
+			// a step an entry behind this one shows: go back to that entry, so browser Back stays in step
+			const n = entriesBackTo(location.state, flow.currentStep);
+			if (n > 0) await router.navigate(-n);
+			// an earlier step no entry behind shows (a journey opened cold on a later step): this entry shows it
+			else if (shown.step === null || flow.steps.indexOf(flow.currentStep) < flow.steps.indexOf(shown.step)) {
+				await router.navigate(canonical, { replace: true, state: location.state });
+			} else await router.navigate(canonical, { state: stepEntry(location.state, shown.step) }); // progress: a new entry
+			return;
+		}
+		const depth = journeyTrail(location.state).length;
+		if (flowCancel.match(action) && journeyBehind(location.state)) {
+			await router.navigate(-(depth + 1));                             // cancelled: back to the page the journey was opened from
+			return;
+		}
+		// Done (or cancelled with no app page behind): go back to the journey's first entry, then make that
+		// entry the result. One Back from the result leaves for the page before the journey.
+		if (depth > 0) {
+			const left = leftEntry(router, location.key);
+			await router.navigate(-depth);
+			await Promise.race([left, api.delay(POP_WAIT_MS)]);
+		}
+		const here = router.state.location.pathname;
+		if (matchTroubleshootPath(here, flow.steps) !== null && here !== canonical) await router.navigate(canonical, { replace: true });
 	},
 },
 ```
 
+**Keep the two address listeners last in the brain's array.** The conclude listener then dispatches `flowDone` before the address listener handles the last step's `flowSetCurrent`, so the last step gets no entry of its own. In the other order the journey still ends in the right place, with one old entry left ahead of the result.
+
+### Back Navigation: the Journey's History Record
+
+What the user gets:
+
+| The user does | What happens |
+|---|---|
+| Back on the first step | Leaves the journey for the page before it |
+| Back on a later step | Shows the previous step. The journey's Back button and the browser's Back do the same |
+| A jump back over several steps (a progress header) | Goes back to that step's own entry; no new entry |
+| Forward to a step the brain refuses | Returns to the entry that shows the current step |
+| Finishes the journey | The result takes the journey's first entry; one Back from it leaves the journey |
+| Cancels | Returns to the page the journey was opened from |
+| Forward into an old entry of a finished journey | Returns to where the journey ended |
+| Refreshes, or reopens the tab | Every entry still has its record, so all of the above still holds |
+
+**The record.** The browser keeps one `state` value for each history entry, and returns it when the user reaches that entry again by Back, Forward or a refresh. Every entry the journey writes puts two facts there: `trail`, the steps that the journey's entries behind this one show, and `behind`, whether an app page lies behind the journey's first entry. With them a listener knows how far to go back, and never has to guess what the user pressed.
+
+Both helper files are copied as they are, like the engine:
+
+```typescript
+// src/lib/utils/journeyHistory.ts
+/** What a history entry a journey wrote records in the router's location `state`: the steps the journey's
+ *  entries behind it show, oldest first, and whether an app page lies behind the journey's first entry. */
+export interface JourneyEntry {
+	trail: string[];
+	/** The journey's root was opened from an app page (a push inside the app): that page lies behind the first entry. */
+	behind: boolean;
+}
+
+/** Whether `state` is a record a journey wrote. */
+export const isJourneyEntry = (state: unknown): state is JourneyEntry =>
+	typeof state === 'object' && state !== null && 'trail' in state && Array.isArray(state.trail);
+
+/** The steps the journey's entries behind this one show, oldest first. An entry the journey did not write has none. */
+export function journeyTrail(state: unknown): string[] {
+	return isJourneyEntry(state) ? state.trail : [];
+}
+
+/** Whether the page the journey was opened from lies behind its first entry. Unknown (a cold link) is false. */
+export function journeyBehind(state: unknown): boolean {
+	return isJourneyEntry(state) && state.behind === true;
+}
+
+/** The state of the journey's first entry (written with replace over the root, or a cold link). */
+export const startEntry = (behind: boolean): JourneyEntry => ({ trail: [], behind });
+
+/** The state of the entry a step move pushes on top of the entry whose state is `state` and which shows `shown`. */
+export function stepEntry(state: unknown, shown: string): JourneyEntry {
+	return { trail: [...journeyTrail(state), shown], behind: journeyBehind(state) };
+}
+
+/** How many entries back the last entry showing `step` is, or 0 when none behind this one shows it. */
+export function entriesBackTo(state: unknown, step: string): number {
+	const trail = journeyTrail(state);
+	const at = trail.lastIndexOf(step);
+	return at < 0 ? 0 : trail.length - at;
+}
+```
+
+```typescript
+// src/lib/modules/router/leftEntry.ts
+import type { AppRouter } from '@/router/types';
+
+/** Resolves once the router has left the entry whose location key is `key`. `router.navigate(-n)` returns
+ *  before the go-back lands (a browser's `history.go` is asynchronous), so a listener that writes after a
+ *  go-back waits for this first. */
+export function leftEntry(router: AppRouter, key: string): Promise<void> {
+	return new Promise((resolve) => {
+		if (router.state.location.key !== key) {
+			resolve();
+			return;
+		}
+		const unsubscribe = router.subscribe((state) => {
+			if (state.location.key === key) return;
+			unsubscribe();
+			resolve();
+		});
+	});
+}
+```
+
+How the listeners use the record:
+
+- **The start replaces the root.** `/troubleshoot` never stays in history, so Back from the first step leaves the journey. `behind` is true when the root arrived as a push: the user clicked a link inside the app. A typed address or a cold load arrives as `POP`, and nothing is known to lie behind it.
+- **A step move writes one of three things.** When an entry behind shows the step, the listener goes back to that entry. When the step is earlier and no entry behind shows it, the listener replaces the current entry and keeps its record. Otherwise the move is progress, and the listener pushes a new entry whose `trail` gains the step just left. So history never holds an earlier step on top of a later one, and no two entries in a row show the same step.
+- **Done goes back, then replaces.** The listener goes back `trail.length` entries to the journey's first entry and makes that entry the result.
+- **Cancel returns to the origin.** With `behind`, the listener goes back one entry more than done does and writes nothing: the user is on the page they came from, as they left it. Without it, cancel ends like done, on the cancelled path. A journey that always shows its own cancelled screen removes the `flowCancel` branch, and cancel then ends like done.
+- **A correction keeps the record or goes back.** `replace` without `state` clears the entry's record, so a correction in place passes `state: location.state`. When the record shows that an entry behind already holds the right page, the listener goes back to it and writes nothing.
+- **Read the record from the router.** `router.state.location.state` belongs to the entry the router is on now. The mirror in `state.router` is one render behind.
+- **Wait for a go-back before a write that follows it.** `router.navigate(-n)` returns before the browser has moved. `leftEntry` resolves when the router has left the entry, and `POP_WAIT_MS` is only a backstop.
+- **The journey's Back button dispatches `flowBack`.** It never calls `navigate(-1)`. The brain picks the step, and the rule above turns the move into a go-back, so both Back buttons leave the same history.
+
+This timing was checked with React Router 6.30 on React 18.3. On another major version, run the back-navigation tests ([flow-tests.md](flow-tests.md#address-listeners)) before you rely on it.
+
 Rules that keep the pair from fighting:
 
-- **One writer per move.** A move that began with an address is corrected by the first listener, with `replace`. A move that began in the flow is written by the second, with a push. After an accepted `flowGoto` the address already names the step, so the second listener writes nothing.
-- **`replace` for a start and for a correction, push for progress.** A replaced entry is one Back never returns to, so the bare `/troubleshoot` and a refused address do not trap the user.
+- **One writer per move.** A move that began with an address is corrected by the first listener. A move that began in the flow is written by the second. After an accepted `flowGoto` the address already names the step, so the second listener writes nothing.
 - **Compare with the router, not with `state.router`.** The router has the new address the moment `navigate` is called. The mirror in state gets it one render later, through the bridge. A listener that compares with the mirror writes the same address twice when two flow actions arrive in one turn (the terminal step's `flowSetCurrent` and its `flowDone`).
 - **Drop an older address.** A `setLocation` whose path is no longer the router's is a late answer: the flow moved on while React was still delivering it. Acting on it sends the journey back a step. The first line of the address listener drops it, and the newer address arrives in its own `setLocation`.
 - **`setLocation` carries an address, not a direction.** The listener cannot tell Back from a typed URL, and does not need to: both name a step, and `flowGoto` asks the brain for it. Browser Back over two steps is the same one intent.
 - **What an address may reach is the feature's decision.** Some steps have requirements that must be met first, so the brain decides, step by step. The example allows any step before the current one. A journey that skips steps decides from its intake (only a step that holds data), and a journey that allows Forward says so in `mayReturnTo`.
-- **A refused address is replaced, and the user may be told.** The screen never shows a step `flowSetCurrent` did not set. When the journey wants to say so ("you cannot open this step yet; continue where you were"), the refusal opens a declared dialog: `ui.dialogs.stepRefused: { show, step }` with its own open and close actions ([building-ripe-store → state-shape.md](../building-ripe-store/state-shape.md#ui-state-vs-app-state)). A journey that says nothing drops the `stepRefusedShown` line and only replaces the address.
-- **A finished flow starts again only from the journey's root address.** `/troubleshoot` on a completed or cancelled journey starts a fresh run. Any other address into a finished journey is replaced with the result path. An address never restarts an active flow, so a refresh is safe.
+- **A refused address never stays, and the user may be told.** The screen never shows a step `flowSetCurrent` did not set: the address is corrected in place, or the router goes back to the entry that shows the current step. When the journey wants to say so ("you cannot open this step yet; continue where you were"), the refusal opens a declared dialog: `ui.dialogs.stepRefused: { show, step }` with its own open and close actions ([building-ripe-store → state-shape.md](../building-ripe-store/state-shape.md#ui-state-vs-app-state)). A journey that says nothing drops the `stepRefusedShown` line.
+- **A finished flow starts again only from the journey's root address.** `/troubleshoot` on a completed or cancelled journey starts a fresh run. Any other address into a finished journey goes back to where the journey ended, or is replaced with the result path when its entry has no record. An address never restarts an active flow for the same entity, so a refresh is safe. The one exception is a journey about one entity: the address of a different entity replaces the unfinished run ([creating-a-flow.md](creating-a-flow.md#one-journey-per-entity)).
 
 Testing the pair: [flow-tests.md → address listeners](flow-tests.md#address-listeners).
 
@@ -414,7 +583,7 @@ Both re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`
 The reducer is dumb assignment; the component is a passive projection. If a decision ("which step next?", "may I leave?", "am I done?") lives anywhere but the brain, move it. This is [building-ripe-store cardinal rule #2](../building-ripe-store/SKILL.md#cardinal-rules) applied to flows.
 
 ### Reading the verdict back to advance
-The brain advances on the *event* (`testDone`, `flowDone`, `flowNext`), never by reading a conclusion back out of the store. Reading state back couples the brain to another feature's shape; reacting to its event does not (ADR-0005).
+The brain advances on the *event* (`testDone`, `flowDone`, `flowNext`), never by reading a conclusion back out of the store. The event says the step finished now; a value found in state may be left from an earlier attempt. Once the event has arrived, the brain reads whatever state it needs to decide where to go.
 
 ### A non-idempotent entry effect
 An entry listener that appends, increments, or latches breaks on re-entry. Entry effects must be safe to run again — overwrite, don't accumulate. If you need a one-time effect, key it on data you can check idempotently, not on a module-level boolean.

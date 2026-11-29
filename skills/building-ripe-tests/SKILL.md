@@ -92,9 +92,9 @@ export function makeTestHarness(listeners: Listener[] = [], options: TestHarness
 	return { store, dispatched, router };
 }
 
-/** A `Location` for a `setLocation` payload: `setLocation({ location: loc('/summary') })`. */
-export function loc(pathname: string): Location {
-	return { pathname, search: '', hash: '', state: null, key: 'default' };
+/** A `Location` for a `setLocation` payload: `setLocation({ location: loc('/summary') })`, or `loc('/demos', '?q=red')`. */
+export function loc(pathname: string, search = ''): Location {
+	return { pathname, search, hash: '', state: null, key: 'default' };
 }
 
 /** Convenience: pluck just the action types from a dispatched list. */

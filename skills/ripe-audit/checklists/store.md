@@ -20,7 +20,7 @@ For each hit, READ the surrounding case. Apply the test:
 - Cascade-delete (`if (state.activeId === deleted) state.activeId = null`) — mechanical care-taking.
 - Null guard (`if (existing) state.byId[id] = {...existing, ...patch}`) — mechanical care-taking.
 - Clean-up that follows the item just stored (`if (approval.status !== 'pending') delete state.notes[id]`): the action is applied in full and the `if` only removes leftovers that belonged to the old value — mechanical care-taking.
-- Assigning a `filteredItems` list that a listener computed and dispatched. (A reducer that filters, searches or sorts by itself, `state.filteredItems = applyFilter(…)`, is a finding: which items match is the listener's decision.)
+- Assigning a `filteredItems` list or a grouping that a listener computed and dispatched. (A reducer that filters, searches, sorts or groups by itself, `state.filteredItems = applyFilter(…)`, is a finding: which items belong is the listener's decision.)
 **Fix template:** Split into two named actions; the listener dispatches the appropriate one based on `getState()`. See listeners.md "What CAN live in a reducer".
 
 ---
@@ -68,19 +68,41 @@ Then read the payload interface definition; flag if it has a single `boolean` fi
 
 ## STORE-M-UNMEMOIZED-SELECTOR — Derived selector without `createSelector`
 
-**Rule source:** building-ripe-store/SKILL.md cardinal rule #6 + state-shape.md → "Selectors and Memoisation"
+**Rule source:** building-ripe-store/SKILL.md cardinal rule #6 + selectors.md → "The Shape That Performs Best"
 **Severity:** M
 **Heuristics:**
 ```
 rg -n 'export const select\w+\s*=\s*\([^)]*state[^)]*\)\s*=>' src/store | rg '(\.map|\.filter|\.slice|\.sort|\.reduce|\{[^}]+:)'
+rg -nU 'useAppSelector\(\s*\([^)]*\)\s*=>\s*(\[|\(\{|[^;]*?(\.map\(|\.filter\(|\.slice\(|\.sort\(|\.reduce\())' src/components
+rg -n 'shallowEqual' src
 ```
-For each hit, check whether the selector is wrapped in `createSelector(...)` somewhere above. Separately: a selector, memoised or not, that filters, searches or sorts the list a view iterates is a finding under this check — that list is `filteredItems`, computed by a listener and stored (state-shape.md → Pre-computed Projections). Resolving keys to items (`filteredItems.map((id) => byId[id])`) is fine.
+For each hit of the first search, check whether the selector is wrapped in `createSelector(...)` somewhere above. A hit of the second is an inline selector that returns a new array or object: the component re-renders on every action in the app. A `shallowEqual` passed to `useAppSelector` marks an object built in the selector. Separately: a selector, memoised or not, that filters, searches or sorts the list a view iterates is a finding under this check — that list is `filteredItems`, computed by a listener and stored (state-shape.md → Pre-computed Projections). Resolving keys to items (`filteredItems.map((id) => byId[id])`) is fine.
 **False positives:**
-- Selectors that return a primitive (number, string, boolean) — including `.filter(...).length`, `.map(...).join(',')`, `.some/.every/.includes`.
+- Selectors that return a primitive (number, string, boolean) — including `.filter(...).length`, `.map(...).join(',')`, `.some/.every/.includes`. They cause no re-render; an un-memoised walk is graded under `STORE-L-SELECTOR-COST`.
 - Selectors that return an existing slice reference (`state.x.y` — no `.map`/`.filter`/etc.).
 - Selectors that return `.find(...)` — returns an existing element reference or `undefined`.
-- Inline `useAppSelector((s) => ...)` calls in components — the rule applies to NAMED selectors in `<branch>.selectors.ts`, not to one-off inline reads. The grep above already scopes to `src/store`, so inline reads in `src/components` are not in scope.
-**Fix template:** Wrap with `createSelector` from `@reduxjs/toolkit`. Pass primitive-returning input selectors. See state-shape.md → "Selectors and Memoisation" for the full rule, the "do I need to memoise?" test, and the parametric-selector pattern.
+- An inline `useAppSelector((s) => ...)` that reads a field or looks an item up by key, including one whose result is destructured (`const { name, status } = useAppSelector((s) => s.runs.byId[id])`): the object exists in state.
+- An inline selector whose walk ends in a primitive (`.filter(...).length`): no re-render, graded under `STORE-L-SELECTOR-COST`.
+**Fix template:** A named selector: wrap with `createSelector` from `@reduxjs/toolkit`, with one input per field it reads. An inline selector that builds an object: select the state object that holds the fields and destructure it, or use one `useAppSelector` per value when they come from different places. An inline selector that builds an array for a list: the parent reads the keys and each row reads its own item. See selectors.md → "The Shape That Performs Best" and the "do I need to memoise?" test.
+
+---
+
+## STORE-L-SELECTOR-COST — Selector does needless work
+
+**Rule source:** building-ripe-store/selectors.md → "The Shape That Performs Best"
+**Severity:** L
+**Heuristics:**
+```
+rg -nU 'createSelector\(\s*\[[^\]]*\],\s*\(\w+\)\s*=>\s*\w+(\.\w+|\[\w+\])*,?\s*\)' src/store   # memoised plain read
+rg -n 'export const select\w+\s*=\s*\([^)]*state[^)]*\)\s*=>' -A4 src/store | rg '(\.filter\(|\.reduce\(|\.find\(|\.some\(|\.every\(|\.includes\(|Object\.(keys|values|entries)\()'   # un-memoised walk
+rg -n 'createSelector\(' src/components   # selector created outside a selectors file
+```
+Report all sites as one note with two counts: `createSelector` calls whose result function returns its input or reads a field of it, and plain selectors that walk a collection to return a primitive or an existing item.
+**False positives:**
+- A walk over a constant or a fixed short tuple declared in code (not a collection in state).
+- A `createSelector` whose result function builds a new array, object or function.
+- A stable reader (selectors.md → "the stable reader").
+**Fix template:** A memoised plain read: delete the `createSelector` and read the field. An un-memoised walk: wrap in `createSelector` with one input per field. A `createSelector` in a component file: move it to `<branch>.selectors.ts` at module level.
 
 ---
 
@@ -248,12 +270,13 @@ For each report call, read on to the end of its block. It passes when a `dispatc
 **Heuristics:** no grep finds this. Read every branch's `types.ts` and every `setStepData` call beside the collections in `byId`:
 - A state field or step-data field typed as an item (`run: Run`, `agent: Agent`) or as an array of items, in a branch that does not own that collection.
 - Fields that repeat an item's fields beside its key (`runId` with `runStatus`, `spendUsd`, `steps`).
-- An assisting structure (`items`, an index, `filteredItems`) that a reducer does not update in the same case that adds or removes the item in `byId`.
+- `items` not updated in the same reducer case that adds or removes the item in `byId`, or a removed item's key left behind in another record.
+- A grouping or index besides `items` that a reducer builds by itself (`state.itemsByAgent[agentId].push(id)` in the case that stores the item): which items belong to a record is the listener's decision, and the reducer assigns what the listener dispatched.
 **False positives:**
 - A draft the user is editing before it is saved (it is not yet an item anywhere).
 - A value frozen on purpose and named so (`limitAtStart`), with the reason in a comment.
 - A snapshot held by a listener in a local variable for a rollback; it is not state.
-**Fix template:** Store the key. Read the item through the owning branch's selector. Update `items` and every index in the reducer case that changes `byId`.
+**Fix template:** Store the key. Read the item from the branch that owns it (through its selector when one exists). Update `items` in the reducer case that changes `byId`. Compute any other record of items (a grouping, a filtered list) in a listener and dispatch it; it holds keys.
 
 ---
 
@@ -289,6 +312,20 @@ ls src/store/*/api src/shared/api
 
 ---
 
+## STORE-L-SELECTOR-NOT-REUSED — A direct read repeats what a named selector already returns
+
+**Rule source:** building-ripe-store/selectors.md → "Any read may cross branches" (when a named selector already returns the value, use it)
+**Severity:** L — one grouped note for the project, never one per site
+**Heuristics:** list the named selectors that are plain slice reads (`selectRun`, `selectAgent`, `selectFlow`), then search components, selectors and listeners for the same read written out (`state.runs.byId[runId]`, `getState().agents.byId[id]`).
+- Report one finding that lists the sites, with the selector each could call.
+**False positives:**
+- **No named selector returns the value.** A direct read is then correct, in a component, a selector or a listener, in its own branch or another feature's. Never ask for a selector to be created.
+- A selector file reading its own branch.
+- An input of a `createSelector` that reads a field (`(state) => state.tools.byId`): a stable field read is the right input.
+**Fix template:** Call the existing selector. Do not add a new one.
+
+---
+
 ## OK — Sections to verify and report compliant
 
 - Every network/platform call lives in `store/<branch>/api/` or `src/shared/api/`, no api function or formatter is written twice, and each is called from a listener → "OK — api grep clean, N api modules, all callers listeners"
@@ -299,8 +336,8 @@ ls src/store/*/api src/shared/api
 - No `as` assertions in `src` → "OK — 0 casts (as const excepted)"
 - All `createAction` payloads have named-field interfaces → "OK — N/N data-bearing actions follow payload-as-interface"
 - All reducers' `if` guards are mechanical care-taking (no decisions) → "OK — N reducer guards are all mechanical care-taking"
-- All derived selectors wrapped in `createSelector` ; no selector filters or sorts a list a view iterates → "OK — N/N derived selectors memoised, lists come from `filteredItems`"
+- Every selector that builds a new array, object or function is a module-level `createSelector`; no inline selector returns a new reference; no `createSelector` wraps a plain read; no selector filters or sorts a list a view iterates → "OK — N/N derived selectors memoised, 0 memoised plain reads, lists come from `filteredItems`"
 - No `setX({ x: boolean })` payloads → "OK — no boolean-toggle action payloads"
-- `byId` is the only place an item lives; every list and index holds keys and changes in the same reducer case as `byId` → "OK — one source of truth per collection, N assisting structures hold keys"
+- `byId` is the only place an item lives; `items` changes in the same reducer case as `byId`; every other record of items holds keys and is assigned from a listener's dispatch → "OK — one source of truth per collection, N assisting structures hold keys"
 - Every rollback checks before restoring, or the wait is a declared state → "OK — N optimistic waits: n declared states, n checked snapshots"
 - All listener cross-branch placements correct (lives where it produces data) → "OK — N cross-branch listeners verified"

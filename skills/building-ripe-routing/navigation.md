@@ -58,6 +58,7 @@ Sometimes the URL names a place the store resolves differently: step 9 of a 3-st
 
 - **Trigger on the actions that resolve the place**: the one a `setLocation` listener dispatches once it has read the URL, and the data arrivals (`…Loaded`) that let the place resolve later. `setLocation` dispatches the resolving action inside itself, so a listener on both navigates twice for one move.
 - **Guard on the comparison.** The replace brings a fresh `setLocation`, which resolves to the same place, whose address now matches — the correction ends in one turn.
+- **A journey's steps need more than a replace.** A flow with a URL per step writes several history entries, and Back, Forward, done and cancel must each land on the right one. Its address listeners carry a record in the location `state` for that: see `building-ripe-flows` → the-brain-listener.md → "Back Navigation: the Journey's History Record".
 - **Move the router, never `window.history`.** The router read the address bar when it was made and does not see a direct history write. A boot that restores a URL after sign-in calls `extra.router.navigate(url, { replace: true })` too, with the path below the router's `basename` (the router puts its base in front itself).
 
 This keeps the URL a projection of the store. A component rendering `<Navigate replace>` computed from state is the same job in the wrong layer, and so is a hook that watches `useLocation()` to dispatch.

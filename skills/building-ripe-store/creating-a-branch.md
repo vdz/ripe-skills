@@ -60,7 +60,6 @@ store/
 └── products/
 	├── api/
 	│   ├── fetchProducts.ts
-	│   ├── monitoring.ts
 	│   └── updateProduct.ts
 	├── __tests__/
 	│   └── products.reducer.test.ts

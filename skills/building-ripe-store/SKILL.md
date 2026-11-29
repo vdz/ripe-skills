@@ -29,8 +29,8 @@ No `undefined`. Use `null` for optional refs, `LOADING_STATES.idle` for status, 
 **5. Listeners hydrate; components don't fetch.**
 Components don't `dispatch(fetchX())` on mount. Listeners react to navigation, auth, or init signals — so no component owns both "decide when to fetch" and "render the result". That coupling is the thing Ripe removes: left in place it spreads — every page repeats it, every test mocks it. See [listeners.md](listeners.md#pattern-5-preemptive-hydration-via-setlocation).
 
-**6. Derived selectors are memoised — but not every prop needs a named selector.**
-Any *named* selector that returns a new array, object, or computed structure on every call must be wrapped with `createSelector` from `@reduxjs/toolkit` (already bundled). Plain function selectors are right for direct slice reads, lookups by id, and primitive returns — they're naturally reference-stable. Components don't need a named selector for every prop read; inline `useAppSelector((s) => s.x.y)` is fine for one-off direct reads. Named selectors earn their place when they're branch-level useful, derived/computed, or carry semantic meaning. See [selectors.md](selectors.md).
+**6. A selector is memoised exactly when it walks a collection or builds a new value.**
+`useAppSelector` runs its selector again after every action and re-renders when the result is a new reference. So a selector that walks a collection, or returns a new array, object or function, is a module-level `createSelector` from `@reduxjs/toolkit` (already bundled): it then runs only when its inputs changed. A direct slice read, a lookup by key or a primitive from a field is a plain read, inline or named, and is never wrapped in `createSelector`. No selector builds an object or array without memoising it (destructuring an object that exists in state is fine); a rendered list reads keys and each row reads its own item. See [selectors.md](selectors.md#the-shape-that-performs-best).
 
 **7. The app's own types are the truth; the api function formats the response into them.**
 Each branch's `types.ts` declares its state types in its own terms, shaped for the screens. It never aliases or re-exports a service client's types (`type Tutorial = GetTutorialResult["tutorial"]`), and no reducer, listener, selector or component imports them. Only the `api/` functions import the client's types, and each one formats its response into the branch's types. Write the formatter even when it copies every field unchanged: when the schema changes, the api function absorbs the change and the state keeps its shape.
@@ -139,7 +139,13 @@ Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevic
 ```typescript
 // store/types.ts (excerpt)
 import type { ListenerEffectAPI, UnknownAction } from "@reduxjs/toolkit";
+import type { AppRouter } from "@/router/types";
 import type { RootState, AppDispatch } from "./store";
+
+/** What every listener is handed beyond the store: the app's router, as `api.extra.router`. */
+export interface ListenerExtra {
+	router: AppRouter;
+}
 
 /**
  * Any RTK action creator, payload or not. Structural: `match` is the type
@@ -152,7 +158,7 @@ type AnyActionCreator = { type: string; match: (action: unknown) => action is Un
 
 export type ListenerEffect = (
 	action: UnknownAction,
-	listenerApi: ListenerEffectAPI<RootState, AppDispatch>,
+	listenerApi: ListenerEffectAPI<RootState, AppDispatch, ListenerExtra>,
 ) => void | Promise<void>;
 
 /** Reacts to one action creator. */

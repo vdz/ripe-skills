@@ -77,18 +77,20 @@ Service modules (a native bridge, a storage driver, an SDK, the clipboard API, a
 
 ```typescript
 // store/storage/storage.listener.ts — listener calling an api front over an async persistence module
+import { reportFailure } from '@/shared/api/monitoring';
 import { writeSettings } from './api/storage';
 
 {
 	actionCreator: persistSettings,
 	effect: async (action, { dispatch }) => {
-		try {
-			await writeSettings(action.payload.settings);
+		// A storage front resolves a result and does not throw (api.md → Honest Results, Not Exceptions)
+		const result = await writeSettings(action.payload.settings);
+		if (result.ok) {
 			dispatch(persistSettingsSuccess());
-		} catch (err) {
-			reportError('storage/persistSettings', err);
-			dispatch(persistSettingsFailure({ error: errorMessage(err) }));
+			return;
 		}
+		reportFailure('storage/persistSettings', result.reason);
+		dispatch(persistSettingsFailure({ reason: result.reason }));
 	},
 },
 ```
@@ -767,6 +769,8 @@ It's a small app decision ("does this delete affect us?") made by the listener t
 },
 ```
 
+A listener reads anything from any branch through `getState()`: its own branch, another feature's branch, the router mirror, a flow. That is what one global state is for. When a named selector already returns the value, call it (`selectRun(getState(), runId)`); when none does, read the field directly (`getState().tools.byId`). Do not add a selector only so that a listener avoids reading another branch's state. See [selectors.md → Any read may cross branches](selectors.md#any-read-may-cross-branches).
+
 ## Chaining Actions
 
 Listeners can dispatch multiple actions to orchestrate complex flows:
@@ -916,7 +920,7 @@ dispatch(traceLoaded({ orderId, steps: result.steps }));
 	else state.error = 'Cart is empty';
 })
 
-// ❌ Cross-branch read — listener gates with selector
+// ❌ A reducer cannot see another branch — the listener reads it and gates
 .addCase(deletePost, (state, action) => {
 	if (state.user.role !== 'admin') return;
 	delete state.byId[action.payload.id];

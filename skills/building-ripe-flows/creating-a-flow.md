@@ -48,7 +48,7 @@ The worked example below is `troubleshoot` (Device Doctor) — a full-checkup di
 
 A journey can be about one entity: review this order, triage this report (`/orders/:orderId/review/…`). The flow is still declared once, and only one run of it exists at a time. There is no flow instance per entity.
 
-- The entity's id is intake: the route-start listener writes it into the feature's state (or the first step's `data`) when it starts the flow.
+- The entity's id is intake: the route-start listener writes it when it starts the flow. In the feature's state, it writes before `flowStart`, as below. In the first step's `data`, it writes right after `flowStart`, because `flowStart` clears `data`.
 - The route-start rule changes from "start unless a run is active" to "start unless a run is active for this same entity":
 
 ```typescript
@@ -68,7 +68,7 @@ A journey can be about one entity: review this order, triage this report (`/orde
 },
 ```
 
-- Starting the journey for a second entity replaces the unfinished run for the first. Say so in the decision log. If the product needs several open at once, that is an owner decision and an engine change, not something a feature adds on its own.
+- Starting the journey for a second entity replaces the unfinished run for the first. This is the one case where an address restarts an active flow: the address names what the user asked to see, and a different entity is a different journey. Say so in the decision log. If the product needs several open at once, that is an owner decision and an engine change, not something a feature adds on its own.
 - A saved copy ([engine.md → Surviving a Refresh](engine.md#surviving-a-refresh)) stores the entity id with the flow, and the boot drops it when the URL names a different entity.
 
 ## Step 1: Declare the Flow — Literally, in the Flows Reducer
@@ -271,7 +271,7 @@ export function BatteryStep({ flowId, step }: StepViewProps) {
 
 Every step under `components/`, grouping folders allowed (`components/diagnostics/<Check>/`); copy from the locale; variants as `data-*` attributes; no `useState` — the [building-ripe-components](../building-ripe-components/SKILL.md) rules apply unchanged.
 
-`if (!isActive) return null` is the standard early-exit guard from `building-ripe-components` — nothing flow-specific except *what* it gates on. All steps stay mounted for the journey's life; the guard blanks output, it does not unmount. That fact is load-bearing for retry — see [flow-components.md → mount-once](flow-components.md#mount-once--start-on-activation).
+`if (!isActive) return null` is the standard early-exit guard from `building-ripe-components` — nothing flow-specific except *what* it gates on. All steps stay mounted for the run's life; the guard blanks output, it does not unmount. That fact is load-bearing for retry — see [flow-components.md → mount-once](flow-components.md#mount-once--start-on-activation).
 
 ---
 

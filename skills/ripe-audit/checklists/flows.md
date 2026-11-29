@@ -99,6 +99,7 @@ rg -n 'navigate\(' src/components | rg -i 'step|flow|journey'
 - A hook or component that reads the location and dispatches a flow action (`flowBack`, `flowGoto`, `flowStart`) → H: a transition triggered from the view.
 - A hook or component that reads flow state and calls `navigate` so the address follows the step → H: the projection written in the view.
 - A step button that calls `navigate('/…/<step>')` to move the journey → H: the address is driving the flow from a component.
+- A journey's Back button that calls `navigate(-1)` (or `window.history.back()`) → H: the same. The button dispatches `back()`; the address listener goes back in history.
 **False positives:**
 - The bridge effect in `App.tsx` that dispatches `setLocation` (deps `[dispatch, location]`) — canonical, and excluded by the glob.
 - `useParams` for an entity id the screen shows; `useNavigate` on a button that leaves the journey for another screen (a user action, not a sync).
@@ -121,6 +122,23 @@ For each component hit, READ the handler and the step it lives on. Flag when, ar
 - A linear step's "Next"/"Back" with nothing else in the handler — Trigger A as written.
 - A `*Requested` action whose listener does nothing but `flowNext` — allowed; the name still says what happened, and the guard still drops a stale tap.
 **Fix template:** Add `<step><Verb>Requested` to the feature's actions; the button dispatches only that. In the feature's listener: `if (!isOnStep(api, STEP.<step>)) return;`, settle what the tap cut short (conclude running checks `aborted` with a `reason`), then `api.dispatch(flowNext({ flowId: FLOW_ID }))`. The routing brain is unchanged.
+
+---
+
+## FLOWS-M-MOVE-OUTSIDE-BRAIN — A listener other than the brain commits a step change
+
+**Rule source:** building-ripe-flows/SKILL.md cardinal rule #2 + the-brain-listener.md → "Everyone else asks". An intent (`flowNext`, `flowBack`, `flowGoto`) is a request that a component or any listener may dispatch. Only the brain approves it and dispatches `flowSetCurrent`.
+**Severity:** M — the move works, but the order of the steps now lives in two places and this one skips the brain's checks.
+**Heuristics:**
+```
+rg -n 'flowSetCurrent\(' src --glob '!src/store/flows/**' --glob '!**/*.test.*'
+```
+For each hit, READ the listener it is in and name its trigger. Flag a hit whose listener is a step's own work (an entry probe, an interaction, a watcher of a run or a request) and whose `step` is another step, written as a literal or picked in that listener.
+**False positives:**
+- The routing brain: the listeners that answer `flowNext`, `flowBack` or `flowGoto`, and the brain's route for a domain event whose destination comes from the pure decide util.
+- A retry that re-enters the current step (`flowSetCurrent({ step: currentStep })`): no destination is chosen.
+- A component hit is not this check: it is FLOWS-H-DECISION-PLACEMENT.
+**Fix template:** The step listener records its result with `setStepData`, then dispatches `flowNext`, or a domain event named for what happened (`testRunFailed`). Add the case to the brain; its decide util returns the destination.
 
 ---
 
@@ -158,24 +176,22 @@ If the engine carries a listener, READ it. The legal shape is: intent in → pos
 
 ---
 
-## FLOWS-H-RAW-COUPLING — Feature coupled to a flow outside actions and selectors
+## FLOWS-H-MIRROR-READ-BACK — A feature reads back the summary it mirrors into the flow
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #4 + flow-state-model.md → the coupling rule: a feature couples to a flow only through the actions it dispatches and the selectors it exposes — no code reaches into another branch's raw shape. Where the extension's *state* lives is a separate, engineer's-judgment call with three sanctioned shapes: (A) owned branch + one-way projection out via `setStepData`, never read back by its producer; (B) no branch — verdicts in the engine's data bag via `setStepData`/`selectStepData`; (C) owned branch that also *reads* the flow's intake through the engine's public selectors.
-**Severity:** H
+**Rule source:** building-ripe-flows/flow-state-model.md → the coupling rule and shape A: a feature that owns a branch may mirror a summary into `flows.data` through `setStepData`. The owned branch is the source of truth; the mirror is written by the feature and never read by it.
+**Severity:** H — two copies of one fact with the producer reading the copy; they drift
 **Heuristics:**
 ```
-rg -n 'state\.flows\.(byId|\w+)' src --glob '!src/store/flows/**'
-rg -n '\.data\[[^\]]+\]' src/store --glob '!src/store/flows/**'
+rg -n 'setStepData\(' src/store --glob '!src/store/flows/**'
+rg -n 'selectStepData\(|\.data\[' src/store --glob '!src/store/flows/**'
 ```
-- Flag any code outside the engine touching `state.flows`' raw shape instead of going through `selectFlow` / `selectCurrentStep` / `selectFlowStatus` / `selectStepData`.
-- Flag one feature reading *another feature's* branch raw shape instead of that branch's public selectors.
-- Shape-A drift check: for a feature that owns a branch AND mirrors a summary into `flows.data` (MIRROR-OUT), grep for the same feature reading that mirror back (`selectStepData` on the step it projects into). The mirror is write-only for its producer; reading it back lets the two stores drift.
+- For each feature that owns a branch AND writes a summary of it with `setStepData`, look for the same feature reading that step's data back (`selectStepData` or `flow.data[step]` on the step it projects into). Flag it.
 **False positives:**
-- Shape C reading the flow's intake through the engine's *public selectors* — legal by design; don't cargo-cult "never read flow data" onto it.
-- Shape B verdicts written and read via `setStepData`/`selectStepData` — the default sanctioned shape.
-- A branch's own `<feature>.selectors.ts` accessing its own raw shape — that's what selectors are for.
-- The engine's own files — excluded by the glob.
-**Fix template:** Route the read through the owning branch's public selector (add one if missing). For a producer reading back its own mirror: read the owned branch (the source of truth) instead. See flow-state-model.md → "Extending a Flow — One Coupling Rule, Three State Shapes".
+- **Any other read of state.** Reading is free: a listener, a selector or a component reads any branch, the flow included, through a selector or directly (`state.tools.byId`, `getState().runs.byId[id]`, `state.flows.byId[id]`). A direct read of another branch is never a coupling finding. See `STORE-L-SELECTOR-NOT-REUSED` in store.md for the one low note about it.
+- Shape B: verdicts that live only in the engine's data bag, written with `setStepData` and read with `selectStepData`. There is no second copy.
+- Shape C: a feature with its own branch reading the flow's intake. It mirrors nothing back.
+- A different feature reading the mirror. That is what the mirror is for.
+**Fix template:** Read the owned branch (the source of truth) instead of the mirror. See flow-state-model.md → "Extending a Flow — One Coupling Rule, Three State Shapes".
 
 ---
 
@@ -197,6 +213,32 @@ rg -n 'steps:\s*\[' src/store/flows/flows.reducer.ts | rg -v 'uniqueSteps'
 
 ---
 
+## FLOWS-M-JOURNEY-HISTORY — A routed flow writes history entries without the journey record
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "Back Navigation: the Journey's History Record". Every entry a journey writes carries `{ trail, behind }` in the router's location `state` (`src/lib/utils/journeyHistory.ts`). The address listeners read it to go back to an entry that exists instead of writing a second one: on a move back, on a refused Forward, on done and on cancel.
+**Severity:** M — the flow's state stays right; what breaks is Back and Forward (a finished step shown again, a Back press that changes nothing, the result reached by several presses).
+**Heuristics:**
+```
+rg -n 'router\.navigate\(' src/store --glob '*.listener.ts' --glob '!src/store/flows/**'
+rg -n 'journeyHistory|leftEntry' src/store src/lib
+rg -n 'replace: flowStart\.match' src/store
+rg -n 'router\.location\.state|location\?\.state' src/store
+```
+For each routed flow, READ its two address listeners.
+- No import from `journeyHistory`: every move is a bare push or replace → M. After done, Back re-enters finished steps; the in-app Back adds an entry where the browser's Back removes one.
+- `router.navigate(canonical, { replace: flowStart.match(action) })` → M: done and cancel push the result on top of the journey's entries.
+- A push for a `flowSetCurrent` with no `state: stepEntry(…)`, or no check of `entriesBackTo` before it → M: a move back writes a second entry for a step that already has one.
+- A correction `router.navigate(canonical, { replace: true })` in the address → intent listener with no `state` → M: the replace clears the entry's record.
+- A write that follows `router.navigate(-n)` with no `leftEntry` wait between them → M: the write lands on the entry the router is leaving.
+- The record read from the mirror (`state.router.location.state`) instead of `router.state.location.state` → M: the mirror is one render behind.
+**False positives:**
+- The replace that ends done or cancel, after the go-back: the result entry carries no record on purpose.
+- A journey with no per-step URLs (one route, flow state only): it writes no entries, so it needs no record.
+- A listener's redirect to another screen (`router.navigate('/summary')`) that is not a journey address.
+**Fix template:** Copy `src/lib/utils/journeyHistory.ts` and `src/lib/modules/router/leftEntry.ts` from the brain guide. Rewrite the two address listeners to its shape: the start replaces with `startEntry`; a step move goes back `entriesBackTo` entries, or replaces in place for an earlier step, or pushes with `stepEntry`; done goes back `trail.length` entries, waits for `leftEntry`, then replaces; cancel with `behind` goes back one more and writes nothing; every correction in place passes `state: location.state`. Add the address-listener tests from flow-tests.md.
+
+---
+
 ## OK — Sections to verify and report compliant
 
 - Flows declared literally with `uniqueSteps`, no definition/brain files → "OK — N flows read off flows.reducer.ts"
@@ -204,8 +246,10 @@ rg -n 'steps:\s*\[' src/store/flows/flows.reducer.ts | rg -v 'uniqueSteps'
 - `currentStep` written only by `flowSetCurrent` + the `flowStart` reset → "OK — sole-writer invariant holds (N assignment sites, all engine-legal)"
 - All entry effects safe to re-run → "OK — N/N entry listeners idempotent (overwrite-or-guard verified)"
 - All transitions decided in brains + pure modules → "OK — no nav-intent reducers, no `flowSetCurrent` from components"
+- Every step change committed by the brain → "OK — N `flowSetCurrent` sites, all in the routing brain or a same-step retry; step listeners ask with an intent or a domain event"
 - Consequential taps named and settled in listeners → "OK — N `*Requested` interactions, each step-guarded; components dispatch `next()` only on plain linear steps"
 - URL and flow kept in step by listeners only → "OK — no location hook outside the `App.tsx` bridge; N routed flows each have an address → intent and a flow → address listener"
+- Journey entries carry the history record → "OK — N routed flows write `startEntry` / `stepEntry` and go back with `entriesBackTo`; no bare push for a step move, no journey Back button calling `navigate(-1)`"
 - All done-detection via `status` → "OK — N consumers read `selectFlowStatus`, none test `currentStep` presence"
 - Engine listener minimal or absent → "OK — engine ships no listener" / "OK — default-advance listener maps one intent, nothing more"
-- All flow coupling through actions + selectors → "OK — N cross-branch reads all via public selectors; MIRROR-OUT projections write-only"
+- No feature reads back its own mirror → "OK — N MIRROR-OUT projections, all write-only for their producer"

@@ -47,18 +47,21 @@ export function Troubleshoot() {
 
 A step that stages a library screen — an explainer beat, then the check — is a **host that takes its screen as `children`** (`CheckStep`) and renders it bare once the step is live. A host that draws its own frame over the screen it wraps is a finding (`COMPONENT-M-RENDER-REGISTRY`).
 
-`FlowHost` itself is trivial — it surfaces the flow's status as a `data-status` attribute so the styled wrapper (and a test) can read it, and renders its children:
+`FlowHost` itself is trivial. It surfaces the flow's status as a `data-status` attribute so the styled wrapper (and a test) can read it, and it renders its children while the run is active or completed:
 
 ```typescript
 // src/components/FlowHost/FlowHost.tsx
 export function FlowHost({ flowId, children }: FlowHostProps) {
 	// ═══ SETUP ═══
 	const { status } = useFlow(flowId);
+	const shown = status === 'active' || status === 'completed';
 
 	// ═══ RETURN ═══
-	return <FlowHostWrapper data-status={status}>{children}</FlowHostWrapper>;
+	return <FlowHostWrapper data-status={status}>{shown && children}</FlowHostWrapper>;
 }
 ```
+
+**A cancelled run shows no step.** A cancelled flow keeps its `currentStep`, so without this gate its last step stays on screen, and it shows again for one render when the user presses Forward into one of the run's old history entries. A completed run still renders: its terminal step is the result. What the cancelled address shows is the journey's own decision; it is never a step.
 
 ```typescript
 // src/components/FlowHost/FlowHost.styled.tsx
@@ -76,7 +79,7 @@ This wrapper styles nothing by status — the attribute is there for tests and f
 &[data-status="completed"] { opacity: 0.6; }
 ```
 
-**The host does not iterate, route, or choose a step.** It renders all steps unconditionally; each step decides for itself whether it's visible. Adding a step = add it to the flow's `steps` in `flows.reducer.ts` + drop its component into the journey JSX. The host does not grow logic.
+**The host does not iterate, route, or choose a step.** It renders every step or none; each step decides for itself whether it's visible. Adding a step = add it to the flow's `steps` in `flows.reducer.ts` + drop its component into the journey JSX. The host does not grow logic.
 
 ## Step Components: Self-Gating and `(data) → screen`
 
@@ -164,7 +167,7 @@ Passing `step` is what makes one component journey-portable: the camera check re
 
 *The subtlest correctness contract in the whole model (ADR-0007). Read it before wiring any "start" work into a component.*
 
-**All step components mount once and stay mounted for the journey's life.** They are all children of `<FlowHost>`, always rendered. A step self-gates with `if (!isActive) return null`, which **blanks output but does not unmount**. So a step's lifecycle is: *mount once*, then `isActive` toggles `true`/`false` — possibly many times, e.g. on retry re-entry.
+**All step components mount once and stay mounted for the run's life.** They are all children of `<FlowHost>`, rendered from `flowStart` until the run is cancelled or a new one starts. A step self-gates with `if (!isActive) return null`, which **blanks output but does not unmount**. So a step's lifecycle is: *mount once*, then `isActive` toggles `true`/`false` — possibly many times, e.g. on retry re-entry.
 
 Therefore **"start" work — fire a probe, dispatch a test-start — must run on the `false → true` activation, never in a bare mount effect.**
 
@@ -291,4 +294,5 @@ What this leaves for the components:
 
 - **No sync hook.** A `useJourneyUrl` hook, a `useEffect` on `useLocation()`, a `popstate` handler, `useNavigationType()`: each one is the brain's job done in the view, and an audit finding (`FLOWS-H-URL-SYNC-IN-COMPONENT`).
 - **A step button dispatches an intent, never a navigation.** Next is `next()` or a domain action, not `navigate('/troubleshoot/battery')`. The address follows the flow.
+- **The journey's Back button dispatches `back()`, never `navigate(-1)`.** The brain decides the step, and the address listener then goes back in history when the entry behind shows that step. So the in-app Back and the browser's Back end in the same place ([the-brain-listener.md → back navigation](the-brain-listener.md#back-navigation-the-journeys-history-record)).
 - **A link into the journey from another screen is an ordinary link** to the journey's root path. The address listener does the rest.

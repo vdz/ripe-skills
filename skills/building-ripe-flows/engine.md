@@ -202,7 +202,7 @@ export const selectStepIndex = (state: RootState, flowId: string): number => {
 export const selectStepCount = (state: RootState, flowId: string): number => state.flows.byId[flowId]?.steps.length ?? 0;
 ```
 
-A feature listener, selector or component reads a flow through these. It does not reach into `state.flows.byId[...]` itself (`FLOWS-H-RAW-COUPLING`).
+A feature listener, selector or component reads a flow through these whenever they return what it needs: a selector that exists is reused. Anything they do not return may be read from `state.flows` directly.
 
 ### `src/store/flows/flows.hooks.ts`
 
@@ -288,6 +288,6 @@ A journey that must return to the same step, with its entries, after a refresh u
 
 4. **Restore only what a refresh may keep.** Keep `status`, `currentStep` and `data`. The step list comes from the declaration, not from the saved copy, so a release that changes the steps is not overridden by an old save; a saved `currentStep` the declaration no longer has drops the save. Anything in flight when the page closed (a running check, a pending request) is not restored as running: `restoreFrom` writes it back as not started, and the step's entry listener starts it again.
 
-5. **The route-start listener does not restart a restored flow.** An address never restarts an `active` flow, so a refresh on a step URL finds the flow `active` and leaves it alone. The listener starts the flow when it is `idle`, and starts a fresh run from the journey's root address when the last run is `completed` or `cancelled`. The URL stays a projection of the flow.
+5. **The route-start listener does not restart a restored flow.** An address never restarts an `active` flow for the same entity, so a refresh on a step URL finds the flow `active` and leaves it alone. (A journey about one entity starts again when the address names a different entity: [creating-a-flow.md](creating-a-flow.md#one-journey-per-entity).) The listener starts the flow when it is `idle`, and starts a fresh run from the journey's root address when the last run is `completed` or `cancelled`. The URL stays a projection of the flow.
 
 If the feature has its own branch (R2), save and restore it the same way, with the same rule for in-flight work.
