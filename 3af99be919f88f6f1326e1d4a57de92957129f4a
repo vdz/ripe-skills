@@ -1,0 +1,70 @@
+skills/building-ripe-flows/SKILL.md
+  c7921b5e317b6af7 18,24,27,65,152,170
+
+skills/building-ripe-flows/creating-a-flow.md
+  c7921b5e317b6af7 51,71,274
+
+skills/building-ripe-flows/engine.md
+  c7921b5e317b6af7 205,291
+
+skills/building-ripe-flows/flow-components.md
+  c7921b5e317b6af7 50,57,60,64-65,82,170,297
+
+skills/building-ripe-flows/flow-state-model.md
+  c7921b5e317b6af7 54,60,64,105,110
+
+skills/building-ripe-flows/flow-tests.md
+  c7921b5e317b6af7 188,191-206,209-210,213-227,230-246,248
+
+skills/building-ripe-flows/the-brain-listener.md
+  c7921b5e317b6af7 22,104,301-313,321-322,338-367,404,406,409-412,414-445,450-545,548,553-554,586
+
+skills/building-ripe-routing/navigation.md
+  c7921b5e317b6af7 61
+
+skills/building-ripe-store/SKILL.md
+  c7921b5e317b6af7 32-33,142,145-149,161
+
+skills/building-ripe-store/listeners.md
+  c7921b5e317b6af7 80,86-88,90,92-93,772-773,923
+
+skills/building-ripe-store/selectors.md
+  c7921b5e317b6af7 10,20-54,66-67,72-90,95,101,105-107,110,116-117,119-120,122,125-130,134,139,142,146-147,150-151
+
+skills/building-ripe-store/state-shape.md
+  c7921b5e317b6af7 50,53-54,171-172,248-252,254
+
+skills/building-ripe-tests/SKILL.md
+  c7921b5e317b6af7 95-97
+
+skills/ripe-audit/checklists/flows.md
+  c7921b5e317b6af7 102,128-144,179,181-182,185-186,188,190-194,216-241,249,252,255
+
+skills/ripe-audit/checklists/store.md
+  c7921b5e317b6af7 23,71,76-77,79,81,84-105,273-274,279,315-328,339,341
+
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "base_commit_sha": "1a1676cad6f27dba3b8bfd5f7cc27441af1969e5",
+  "prompts": {
+    "c7921b5e317b6af7": {
+      "tool": "unknown",
+      "id": "ecccef44-61da-40f6-972b-0de50c7da84d",
+      "model": "unknown",
+      "author": {
+        "human": "Yehuda Gilead <yehuda.g@mce-sys.com>"
+      },
+      "total_additions": 481,
+      "total_deletions": 120,
+      "sparkey": {
+        "attribution_precision": "commit"
+      }
+    }
+  },
+  "sparkey": {
+    "client_version": ""
+  }
+}
+Sparkey-Session-Id: ecccef44-61da-40f6-972b-0de50c7da84d
+Sparkey-Contributor-Uuid: 25f5f227-833d-47fa-9e95-a7511bdf660d
