@@ -24,7 +24,7 @@ The reducer test is the minimum for Step 7 — reducers are pure functions, so t
 - [ ] Every action with a reducer case has a transition test
 - [ ] Default state is asserted (via `@@INIT` — see reducer-tests.md)
 - [ ] Every listener entry has at least one test, including its failure path
-- [ ] Every reported failure has a test asserting the report, and every expected outcome a test asserting there was none ([building-ripe-tests → Asserting a Report](../building-ripe-tests/listener-tests.md#asserting-a-report))
+- [ ] Every failure path has a test asserting the failure action, with its `where` and `reason`; no listener test outside `store/monitoring` mocks the seam ([building-ripe-tests → Asserting a Failure Action](../building-ripe-tests/listener-tests.md#asserting-a-failure-action))
 - [ ] No hand-rolled stores — listener and selector tests go through `makeTestHarness` from `store/__tests__/makeTestHarness.ts`, which builds from the app's own `reducer` map, accepts `preloadedState` and registers entries through the same `registerListener` the app uses (scaffolded by [ripe-init's store templates](../ripe-init/store-templates.md))
 - [ ] Test doubles are typed factories (`fakeMce()`, `fakeStream()`) that satisfy the whole interface — no `as any`, no `as unknown as`
 

@@ -4,7 +4,7 @@
 - Writing a listener for a new action
 - Picking a pattern (matcher, debounce, cross-branch, hydration)
 - Debugging "why isn't my data loading before the page renders?"
-- Adding error handling to an existing listener (and reporting the failure — see [SKILL.md → Reporting failures](SKILL.md#reporting-failures))
+- Adding error handling to an existing listener (dispatching the failure action the monitoring listener reports — see [SKILL.md → Reporting failures](SKILL.md#reporting-failures))
 
 ## Contents
 - Listener file structure
@@ -21,7 +21,7 @@
 - Pattern 11: The liveness key (attempt + generation)
 - Pattern 12: The watchdog over unclocked time
 - Pattern 13: The release backstop
-- Error handling (report, then dispatch)
+- Error handling (dispatch the failure action)
 - Reading state inside listeners
 - Chaining actions
 - Common mistakes
@@ -35,7 +35,7 @@ Each feature exports a `Listener[]` array from `[feature].listener.ts`:
 import type { Listener } from "@/store/types";
 import { fetchServiceQueue, fetchServiceQueueSuccess, fetchServiceQueueFailure } from "./service.actions";
 import { fetchServiceRequests } from "./api/fetchServiceRequests";
-import { reportError } from "./api/monitoring";
+import { thrownFailure } from "@/store/failure";
 
 export const listener: Listener[] = [
 	{
@@ -46,8 +46,7 @@ export const listener: Listener[] = [
 				const requests = await fetchServiceRequests(shopId);
 				dispatch(fetchServiceQueueSuccess(requests));
 			} catch (err) {
-				reportError("service/fetchServiceQueue", err);
-				dispatch(fetchServiceQueueFailure({ error: "Failed to fetch" }));
+				dispatch(fetchServiceQueueFailure({ failure: thrownFailure("service/fetchServiceQueue", err) }));
 			}
 		},
 	},
@@ -84,8 +83,7 @@ Service modules are blackbox dependencies the app calls — Native bridges, asyn
 			await asyncStorage.set('settings', action.payload.settings);
 			dispatch(persistSettingsSuccess());
 		} catch (err) {
-			reportError('storage/persistSettings', err);
-			dispatch(persistSettingsFailure({ error: errorMessage(err) }));
+			dispatch(persistSettingsFailure({ failure: thrownFailure('storage/persistSettings', err) }));
 		}
 	},
 },
@@ -126,28 +124,25 @@ import { isAnyOf } from "@reduxjs/toolkit";
 A hand-written matcher is a **type predicate** — `(action: unknown) => action is UnknownAction` — because that is what the `MatcherListener` shape declares and what RTK reads. To read a field the predicate has proved, narrow with the same predicate inside the effect; never `action.payload as {...}`:
 
 ```typescript
-import { isAction } from "@reduxjs/toolkit";
-import type { UnknownAction } from "@reduxjs/toolkit";
-
-interface FailureAction extends UnknownAction {
-	/** What went wrong, already a message. */
-	payload: { error: string };
+// store/failure.ts (excerpt) — a hand-written predicate over the failure-action payload
+export function isFailureAction(action: unknown): action is PayloadAction<FailurePayload> {
+	if (typeof action !== "object" || action === null || !("payload" in action)) return false;
+	const { payload } = action;
+	if (typeof payload !== "object" || payload === null || !("failure" in payload)) return false;
+	return isFailure(payload.failure);
 }
 
-function isFailure(action: unknown): action is FailureAction {
-	return isAction(action) && action.type.endsWith("/failure")
-		&& "payload" in action && typeof action.payload === "object" && action.payload !== null
-		&& "error" in action.payload && typeof action.payload.error === "string";
-}
-
+// store/ui/ui.listener.ts — a toast for every failure action, from whichever branch
 {
-	matcher: isFailure,
+	matcher: isFailureAction,
 	effect: (action, { dispatch }) => {
-		if (!isFailure(action)) return;
-		dispatch(showErrorToast({ message: action.payload.error }));
+		if (!isFailureAction(action)) return;
+		dispatch(showErrorToast({ reason: action.payload.failure.reason }));
 	},
 },
 ```
+
+The monitoring listener matches failure actions with the same predicate. Matching the payload rather than a type suffix covers a branch added later the day it lands (full file: [ripe-init → monitoring-templates.md → store/failure.ts](../ripe-init/monitoring-templates.md#srcstorefailurets)).
 
 `isAnyOf(a, b, c)` from RTK is already such a predicate, and each creator's `.match` narrows to its own payload inside the effect — see Pattern 10.
 
@@ -280,10 +275,9 @@ When the response to an action requires (a) a conditional decision based on stat
 			const demo = await getDemoById(action.payload.shorthand);
 			dispatch(fetchDemoByIdSuccess({ demo }));
 		} catch (err) {
-			reportError('demos/fetchDemoById', err);
 			dispatch(fetchDemoByIdFailure({
 				shorthand: action.payload.shorthand,
-				error: err instanceof Error ? err.message : 'fetch failed',
+				failure: thrownFailure('demos/fetchDemoById', err),
 			}));
 		}
 	},
@@ -581,7 +575,7 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 })
 .addCase(updateDemoFailure, (state, action) => {
 	// (3) Rollback — failure carries the pre-action original.
-	state.error = action.payload.error;
+	state.error = action.payload.failure.reason;
 	if (action.payload.original) {
 		state.byId[action.payload.original.shorthand] = action.payload.original;
 	}
@@ -597,9 +591,8 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 			const result = await updateDemoApi(action.payload);
 			dispatch(updateDemoSuccess(result));
 		} catch (err) {
-			reportError('demos/updateDemo', err);
 			dispatch(updateDemoFailure({
-				error: errorMessage(err, 'Failed to update demo'),
+				failure: thrownFailure('demos/updateDemo', err),
 				original,
 			}));
 		}
@@ -611,7 +604,8 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 
 ```typescript
 // reducer: same two cases for action + success, no failure case
-// listener: try/catch that reports and dispatches nothing — the user sees no failure, an engineer still does
+// listener: try/catch that still dispatches the failure action — no reducer case, so the user sees
+// nothing, but the monitoring listener sees it and an engineer still does
 {
 	actionCreator: updateDemo,
 	effect: async (action, { dispatch }) => {
@@ -620,8 +614,8 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 			const result = await updateDemoApi(action.payload);
 			dispatch(updateDemoSuccess(result));
 		} catch (err) {
-			reportError('demos/updateDemo', err);
-			// Optimistic write stays; no UI rollback.
+			// Optimistic write stays; no UI rollback. No reducer handles updateDemoFailed.
+			dispatch(updateDemoFailed({ failure: thrownFailure('demos/updateDemo', err) }));
 		}
 	},
 },
@@ -636,7 +630,7 @@ For user-initiated entity edits where you want the UI to reflect the new value i
 
 ## Error Handling
 
-Always handle errors — report, then dispatch a failure action; never let them fail silently. Which call to make, which reasons are expected outcomes, and why the report comes first: [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
+Always handle errors — dispatch a failure action carrying `{ failure }`; never let them fail silently. The listener never reports: the monitoring listener matches the failure action and decides whether it is reported or an expected outcome. What goes in the payload: [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
 
 ```typescript
 {
@@ -646,8 +640,9 @@ Always handle errors — report, then dispatch a failure action; never let them 
 
 		// Validate preconditions first — the journey should make this impossible
 		if (!cartId) {
-			reportUnexpected("orders/submitOrder", "no active cart");
-			dispatch(submitOrderFailure({ error: "No active cart" }));
+			dispatch(submitOrderFailure({
+				failure: { kind: FAILURE_KINDS.unexpected, where: "orders/submitOrder", reason: "noActiveCart" },
+			}));
 			return;
 		}
 
@@ -656,9 +651,7 @@ Always handle errors — report, then dispatch a failure action; never let them 
 			dispatch(submitOrderSuccess({ orderId: order.id }));
 			dispatch(clearCart());
 		} catch (e) {
-			reportError("orders/submitOrder", e);
-			const message = e instanceof Error ? e.message : "Order failed";
-			dispatch(submitOrderFailure({ error: message }));
+			dispatch(submitOrderFailure({ failure: thrownFailure("orders/submitOrder", e) }));
 		}
 	},
 },
@@ -681,8 +674,8 @@ When a listener reacts to action `A` (owned by branch X) and dispatches action `
 			const items = await fetchCartFromServer(action.payload.userId);
 			dispatch(cartFetchedFromServer(items));
 		} catch (err) {
-			reportError("cart/fetchCartOnLogin", err);
-			// Nothing dispatched — cart stays at its current/default state
+			// Cart stays at its current/default state; no reducer handles the failure
+			dispatch(fetchCartOnLoginFailed({ failure: thrownFailure("cart/fetchCartOnLogin", err) }));
 		}
 	},
 }
@@ -690,7 +683,7 @@ When a listener reacts to action `A` (owned by branch X) and dispatches action `
 
 **Why this rule:** the listener's effect *produces* data for the target branch. Co-locating it with the branch that owns the produced data keeps related code together — when you change cart's state shape, you change cart's listeners; auth doesn't care.
 
-A listener that produces side effects **outside the store** (logging, analytics, UI toasts) lives wherever the *trigger* makes most sense — usually in `store/ui/` or `store/app/`.
+A listener that produces side effects **outside the store** (analytics, UI toasts) lives wherever the *trigger* makes most sense — usually in `store/ui/` or `store/app/`. Error reporting is the exception: it lives only in the monitoring listener, `store/monitoring/`.
 
 ### Cross-Branch Cleanup on Entity Delete
 
@@ -721,8 +714,9 @@ It's a small app decision ("does this delete affect us?") made by the listener t
 		const userId = getState().user.profile?.id;
 
 		if (!shopId || !userId) {
-			reportUnexpected("service/fetchServiceQueue", "missing shop or user");
-			dispatch(fetchServiceQueueFailure({ error: "Missing context" }));
+			dispatch(fetchServiceQueueFailure({
+				failure: { kind: FAILURE_KINDS.unexpected, where: "service/fetchServiceQueue", reason: "missingShopOrUser" },
+			}));
 			return;
 		}
 
@@ -730,8 +724,7 @@ It's a small app decision ("does this delete affect us?") made by the listener t
 			const queue = await fetchQueue({ shopId, userId });
 			dispatch(fetchServiceQueueSuccess(queue));
 		} catch (err) {
-			reportError("service/fetchServiceQueue", err);
-			dispatch(fetchServiceQueueFailure({ error: "Failed to fetch queue" }));
+			dispatch(fetchServiceQueueFailure({ failure: thrownFailure("service/fetchServiceQueue", err) }));
 		}
 	},
 },
