@@ -1,5 +1,7 @@
 # The error-reporting seam lives in Ripe, the drivers live outside it
 
+_Amended by [ADR 0002](0002-one-monitoring-listener-reports-handled-failures.md): call sites no longer report. They dispatch a failure action, and one monitoring listener per app calls the seam. Where this ADR says listeners reach the seam through their own branch's front, read the monitoring branch's front._
+
 Ripe apps report through a vendor-neutral seam, `lib/modules/monitoring`, with four calls: `reportError`, `reportFailure`, `reportUnexpected` and `setMonitoringContext`. ripe-init scaffolds the seam with the Console driver. Listeners reach it through their branch's `api/monitoring` front, like any other api. The vendor drivers (Sentry first) are not part of ripe-skills. They live in the separate `setup-fe-error-monitoring` skill, which writes a driver behind the seam. The same skill gives non-Ripe apps the same four calls. We split it this way so ripe-skills stays vendor-free. Every front-end app also gets one reporting vocabulary, and swapping vendors touches one file per app, never a call site.
 
 ## Considered Options
