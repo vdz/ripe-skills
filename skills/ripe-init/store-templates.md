@@ -123,6 +123,7 @@ import type { TypedStartListening } from '@reduxjs/toolkit';
 import type { RootState, AppDispatch } from './store';
 import type { Listener, ListenerExtra } from './types';
 import { listener as monitoringListener } from './monitoring/monitoring.listener';
+import { reportError } from './monitoring/api/monitoring';
 
 // One array per store branch that owns listeners. A branch is not live until its
 // listener array appears here AND its reducer appears in store.ts (a listener-only
@@ -150,7 +151,12 @@ export function registerListener(startListening: AppStartListening, entry: Liste
  *  each store built by `makeStore` gets its own registrations rather than a
  *  shared, growing set. */
 export function initAppListeners(extra: ListenerExtra) {
-  const listenerMiddleware = createListenerMiddleware({ extra });
+  const listenerMiddleware = createListenerMiddleware({
+    extra,
+    // A throw no listener caught, reported once, here, with its stack. A cancelled
+    // listener's TaskAbortError never reaches it.
+    onError: (error, { raisedBy }) => reportError('store/listener', error, { raisedBy }),
+  });
   const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
 
   for (const group of listeners) {
@@ -165,6 +171,13 @@ export function initAppListeners(extra: ListenerExtra) {
 `initAppListeners(extra)` is called by `makeStore` (below), not at module load: the middleware is
 created per store, so a second store (a test, a hot reload) does not inherit the first store's
 registrations. Nothing else calls it.
+
+`onError` is the one place an unhandled throw inside a listener is reported. RTK catches every
+effect's throw so the store keeps running, which means the vendor's global handler never sees it;
+without `onError` it would only reach `console.error`. It reaches the seam through the monitoring
+branch's front, the same front the monitoring listener uses. A failure a listener *handles* is not
+reported here: the listener dispatches a failure action, and the monitoring listener decides
+([monitoring-templates.md](monitoring-templates.md#reporting-handled-failures-the-operators-call)).
 
 `registerListener` is not boilerplate you can flatten away. RTK's `startListening` is overloaded
 per trigger shape, and a naive `listeners.flat().forEach((l) => startListening(l as never))`

@@ -59,11 +59,12 @@ src/
 │       └── monitoring/ # Error-reporting seam: reportError · reportFailure · reportUnexpected · setMonitoringContext
 ├── store/
 │   ├── store.ts       # reducer map + makeStore(router, preloadedState?)
-│   ├── listener.ts    # registerListener + initAppListeners
+│   ├── listener.ts    # registerListener + initAppListeners (onError reports an uncaught throw)
 │   ├── types.ts       # Shared types (Listener union, LoadingState)
+│   ├── failure.ts     # The failure-action payload + isFailureAction
 │   ├── __tests__/     # makeTestHarness — the one test seam
 │   ├── app/           # App state branch
-│   ├── monitoring/    # Listener only: sets route (flow, step) as monitoring context
+│   ├── monitoring/    # Listener only, the one caller of the seam: monitoring context (+ failure actions, if on)
 │   └── router/        # React Router ↔ Redux bridge
 ├── components/        # Every React component; grouping folders allowed
 │   ├── App/           # Root component with setLocation bridge
