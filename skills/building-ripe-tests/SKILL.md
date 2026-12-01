@@ -252,7 +252,8 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 |---|---|
 | Testing a reducer transition | [reducer-tests.md](reducer-tests.md) |
 | Testing a listener (hydration, debounce, error handling, optimistic) | [listener-tests.md](listener-tests.md) |
-| Asserting a failure was reported, or an expected outcome was not | [listener-tests.md → Asserting a Report](listener-tests.md#asserting-a-report) |
+| Asserting the failure action a listener dispatched | [listener-tests.md → Asserting a Failure Action](listener-tests.md#asserting-a-failure-action) |
+| Testing what the monitoring listener reports, and what it treats as expected | [listener-tests.md → Testing the Monitoring Listener](listener-tests.md#testing-the-monitoring-listener) |
 | Testing a component (RTL + harness + dispatch assertions) | [component-tests.md](component-tests.md) |
 | Testing a derived selector | The Selector Tests section above |
 | Setting up the harness on a fresh project | [ripe-init's store-templates.md](../ripe-init/store-templates.md) |
@@ -264,7 +265,8 @@ Split-by-concern is the right move when a single listener file has 3+ unrelated 
 Test Progress (per branch):
 - [ ] __tests__/<branch>.reducer.test.ts — default state + each action's transition
 - [ ] __tests__/<branch>.listener.test.ts — every listener entry has at least one test
-- [ ] Every reported failure has a reported test, and every expected outcome a not-reported test, against the mocked `../api/monitoring`
+- [ ] Every failure path has a test asserting its failure action (kind, where, reason); no test outside `store/monitoring` mocks `api/monitoring`
+- [ ] With handled failures on: the monitoring listener has a reported, an unexpected and an expected-outcome test, and one per rule it adds
 - [ ] __tests__/<branch>.selectors.test.ts — every derived selector has at least one test
 - [ ] Verify: no `configureStore(` outside src/store/store.ts and src/store/__tests__/makeTestHarness.ts
 - [ ] Verify: every listener test that touches a listener with module-level state imports it via dynamic import with vi.resetModules()

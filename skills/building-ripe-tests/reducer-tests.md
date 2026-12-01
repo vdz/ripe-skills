@@ -79,7 +79,7 @@ For multi-step flows, build the prior state by running the reducer once, then di
 ```typescript
 it('fetchDemosFailure sets status to error after a load was in flight', () => {
 	const loading = demosReducer(undefined, fetchDemos());
-	const failed  = demosReducer(loading, fetchDemosFailure({ error: 'network' }));
+	const failed  = demosReducer(loading, fetchDemosFailure({ failure: { kind: 'failure', where: 'demos/fetchDemos', reason: 'network' } }));
 	expect(failed.status).toBe('error');
 	expect(failed.error).toBe('network');
 });
