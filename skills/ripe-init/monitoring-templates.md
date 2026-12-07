@@ -26,8 +26,8 @@ its branch's `api/monitoring.ts` like any other side effect
 The listener middleware's `onError` uses the same front
 ([store-templates.md → listener.ts](store-templates.md#srcstorelistenerts)). A call site never reports:
 it dispatches a failure action ([building-ripe-store → Reporting failures](../building-ripe-store/SKILL.md#reporting-failures)).
-Components never report. A vendor driver (Sentry first) is written behind this seam by the separate
-`setup-fe-error-monitoring` skill; it adds a `<vendor>Driver.ts` and changes `driver.ts`, and no call
+Components never report. A vendor driver (Sentry first) is written behind this seam by a separate vendor-driver
+skill outside ripe-skills; it adds a `<vendor>Driver.ts` and changes `driver.ts`, and no call
 site moves.
 
 **What is on by default, and what is the operator's call.** Every app gets the seam, the monitoring

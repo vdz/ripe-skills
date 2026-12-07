@@ -13,7 +13,7 @@ Ask the user for:
 
 Then read `config-templates.md`, `store-templates.md`, `app-templates.md` and `monitoring-templates.md` before creating any files.
 
-The app reports from its first commit through the error-reporting seam and the Console driver. By default that covers unhandled exceptions: a throw no listener caught reaches the listener middleware's `onError`, which reports it. Reporting handled failures, the failure actions call sites dispatch, is the operator's call (question 2). The scaffold adds no vendor package: a vendor driver comes later, from the `setup-fe-error-monitoring` skill, behind the same seam.
+The app reports from its first commit through the error-reporting seam and the Console driver. By default that covers unhandled exceptions: a throw no listener caught reaches the listener middleware's `onError`, which reports it. Reporting handled failures, the failure actions call sites dispatch, is the operator's call (question 2). The scaffold adds no vendor package: a vendor driver comes later, from a vendor-driver skill outside ripe-skills, behind the same seam.
 
 ---
 
