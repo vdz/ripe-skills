@@ -178,7 +178,7 @@ export type Listener = ActionListener | MatcherListener;
 ```typescript
 // store/listener.ts (excerpt)
 import { createListenerMiddleware } from "@reduxjs/toolkit";
-import type { TypedStartListening } from "@reduxjs/toolkit";
+import type { ListenerErrorHandler, TypedStartListening } from "@reduxjs/toolkit";
 import type { Listener, ListenerExtra } from "./types";
 import type { RootState, AppDispatch } from "./store";
 import { reportError } from "./monitoring/api/monitoring";
@@ -194,13 +194,14 @@ export function registerListener(startListening: AppStartListening, entry: Liste
 	}
 }
 
-/** Every listener is handed `extra` — the app's router, for its redirects. A throw no
- *  listener caught is reported once, here (see Reporting failures). */
+/** A throw no listener caught, reported once, with its stack (see Reporting failures).
+ *  The app and the test harness both pass it as `onError`. */
+export const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
+	reportError("store/listener", error, { raisedBy });
+
+/** Every listener is handed `extra` — the app's router, for its redirects. */
 export function initAppListeners(extra: ListenerExtra) {
-	const listenerMiddleware = createListenerMiddleware({
-		extra,
-		onError: (error, { raisedBy }) => reportError("store/listener", error, { raisedBy }),
-	});
+	const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
 	const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
 	for (const group of listeners) {
 		for (const entry of group) registerListener(startAppListening, entry);

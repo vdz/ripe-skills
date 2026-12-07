@@ -119,7 +119,7 @@ which is how a branch becomes live.
 
 ```typescript
 import { createListenerMiddleware } from '@reduxjs/toolkit';
-import type { TypedStartListening } from '@reduxjs/toolkit';
+import type { ListenerErrorHandler, TypedStartListening } from '@reduxjs/toolkit';
 import type { RootState, AppDispatch } from './store';
 import type { Listener, ListenerExtra } from './types';
 import { listener as monitoringListener } from './monitoring/monitoring.listener';
@@ -146,17 +146,19 @@ export function registerListener(startListening: AppStartListening, entry: Liste
   }
 }
 
+/** The listener middleware's `onError`: a throw no listener caught, reported once, with its
+ *  stack. RTK hands it only where the throw was raised (`effect`, `predicate`, `fork`), never
+ *  the action, so the stack is what names the listener. A cancelled listener's TaskAbortError
+ *  never reaches it. Shared with the test harness, so a test sees what production reports. */
+export const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
+  reportError('store/listener', error, { raisedBy });
+
 /** Registers every branch's `Listener[]` with a fresh RTK listener middleware,
  *  each handed `extra`, and returns it for `configureStore`. Fresh per call, so
  *  each store built by `makeStore` gets its own registrations rather than a
  *  shared, growing set. */
 export function initAppListeners(extra: ListenerExtra) {
-  const listenerMiddleware = createListenerMiddleware({
-    extra,
-    // A throw no listener caught, reported once, here, with its stack. A cancelled
-    // listener's TaskAbortError never reaches it.
-    onError: (error, { raisedBy }) => reportError('store/listener', error, { raisedBy }),
-  });
+  const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
   const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
 
   for (const group of listeners) {
@@ -172,7 +174,7 @@ export function initAppListeners(extra: ListenerExtra) {
 created per store, so a second store (a test, a hot reload) does not inherit the first store's
 registrations. Nothing else calls it.
 
-`onError` is the one place an unhandled throw inside a listener is reported. RTK catches every
+`reportUncaught`, the middleware's `onError`, is the one place an unhandled throw inside a listener is reported. RTK catches every
 effect's throw so the store keeps running, which means the vendor's global handler never sees it;
 without `onError` it would only reach `console.error`. It reaches the seam through the monitoring
 branch's front, the same front the monitoring listener uses. A failure a listener *handles* is not
@@ -266,6 +268,50 @@ recorded. Full source and rules in
 [building-ripe-tests → the harness](../building-ripe-tests/SKILL.md#the-harness); scaffold it
 verbatim from there. It lives inside `store/` because it is the store's test seam, not a
 project-wide `src/test-utils.ts`.
+
+---
+
+## src/store/__tests__/listener.test.ts
+
+Proves the `onError` wiring end to end: a listener that throws reaches the console driver exactly
+once, through the real seam. Vitest runs as a dev build, so the console driver prints.
+
+```typescript
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAction } from '@reduxjs/toolkit';
+import { makeTestHarness } from './makeTestHarness';
+
+const exploded = createAction('test/exploded');
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('a throw no listener caught', () => {
+  it('is reported once, with its stack, at the monitoring seam', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = new Error('listener exploded');
+    const { store } = makeTestHarness([
+      {
+        actionCreator: exploded,
+        effect: () => {
+          throw error;
+        },
+      },
+    ]);
+
+    store.dispatch(exploded());
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      '[monitoring] error at store/listener: listener exploded',
+      expect.objectContaining({ error, details: { raisedBy: 'effect' } }),
+    );
+  });
+});
+```
 
 ---
 

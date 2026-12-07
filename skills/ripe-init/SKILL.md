@@ -90,6 +90,7 @@ Work through these in order. Mark each as done before moving to the next.
 
 ### Store — test seam
 - [ ] `src/store/__tests__/makeTestHarness.ts` — see building-ripe-tests/SKILL.md → The Harness
+- [ ] `src/store/__tests__/listener.test.ts` — see store-templates.md
 
 ### Context & Progress
 - [ ] `CLAUDE.md` — see claude-md-template.md
