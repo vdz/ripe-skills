@@ -59,7 +59,7 @@ src/
 │       └── monitoring/ # Error-reporting seam: reportError · reportFailure · reportUnexpected · setMonitoringContext
 ├── store/
 │   ├── store.ts       # reducer map + makeStore(router, preloadedState?)
-│   ├── listener.ts    # registerListener + initAppListeners (onError reports an uncaught throw)
+│   ├── listener.ts    # makeListenerMiddleware (onError reports an uncaught throw) + initAppListeners
 │   ├── types.ts       # Shared types (Listener union, LoadingState)
 │   ├── failure.ts     # The failure-action payload + isFailureAction
 │   ├── __tests__/     # makeTestHarness — the one test seam

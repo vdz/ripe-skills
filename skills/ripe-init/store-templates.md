@@ -136,9 +136,8 @@ export type AppStartListening = TypedStartListening<RootState, AppDispatch, List
 
 /** Register one entry. RTK's `startListening` is overloaded per trigger shape
  *  (`actionCreator` or `matcher`), so the union is narrowed here and each shape
- *  goes to its own overload — typed end to end, no cast. Shared with the test
- *  harness so a test registers a listener exactly the way the app does. */
-export function registerListener(startListening: AppStartListening, entry: Listener): void {
+ *  goes to its own overload — typed end to end, no cast. */
+function registerListener(startListening: AppStartListening, entry: Listener): void {
   if ('actionCreator' in entry) {
     startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
   } else {
@@ -149,30 +148,37 @@ export function registerListener(startListening: AppStartListening, entry: Liste
 /** The listener middleware's `onError`: a throw no listener caught, reported once, with its
  *  stack. RTK hands it only where the throw was raised (`effect`, `predicate`, `fork`), never
  *  the action, so the stack is what names the listener. A cancelled listener's TaskAbortError
- *  never reaches it. Shared with the test harness, so a test sees what production reports. */
-export const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
+ *  never reaches it. */
+const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
   reportError('store/listener', error, { raisedBy });
 
-/** Registers every branch's `Listener[]` with a fresh RTK listener middleware,
- *  each handed `extra`, and returns it for `configureStore`. Fresh per call, so
- *  each store built by `makeStore` gets its own registrations rather than a
- *  shared, growing set. */
-export function initAppListeners(extra: ListenerExtra) {
+/** A fresh RTK listener middleware with `extra`, the app's `onError` and `entries` registered.
+ *  The app and the test harness both build theirs here, so a test runs the production
+ *  middleware, `onError` included. */
+export function makeListenerMiddleware(extra: ListenerExtra, entries: Listener[]) {
   const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
-  const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-
-  for (const group of listeners) {
-    for (const entry of group) {
-      registerListener(startAppListening, entry);
-    }
+  const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
+  for (const entry of entries) {
+    registerListener(startListening, entry);
   }
   return listenerMiddleware;
+}
+
+/** Every branch's listeners on a fresh middleware, for `configureStore`. Fresh per call, so
+ *  each store built by `makeStore` gets its own registrations rather than a shared, growing set. */
+export function initAppListeners(extra: ListenerExtra) {
+  return makeListenerMiddleware(extra, listeners.flat());
 }
 ```
 
 `initAppListeners(extra)` is called by `makeStore` (below), not at module load: the middleware is
 created per store, so a second store (a test, a hot reload) does not inherit the first store's
 registrations. Nothing else calls it.
+
+`makeListenerMiddleware` is the one place a listener middleware is built. `initAppListeners` hands it
+every branch's listeners; `makeTestHarness` hands it only the listeners under test. A test that
+passes against a middleware built some other way is not testing production: drop the app's
+`onError` from here and `listener.test.ts` fails.
 
 `reportUncaught`, the middleware's `onError`, is the one place an unhandled throw inside a listener is reported. RTK catches every
 effect's throw so the store keeps running, which means the vendor's global handler never sees it;
@@ -184,8 +190,8 @@ reported here: the listener dispatches a failure action, and the monitoring list
 `registerListener` is not boilerplate you can flatten away. RTK's `startListening` is overloaded
 per trigger shape, and a naive `listeners.flat().forEach((l) => startListening(l as never))`
 type-checks only because the cast hides the mismatch. The `in` narrowing hands each union member to
-its own overload with no cast, and the same function is what `makeTestHarness` calls — a test that
-passes against a different registration path is not testing production. Working reference for both
+its own overload with no cast, and it runs for the app and the test harness alike, through
+`makeListenerMiddleware`. Working reference for both
 halves: the MCE trade-in app's `src/store/listener.ts` and `src/store/__tests__/makeTestHarness.ts`
 (`mce`, `src/clients/mce/tradein`).
 
@@ -263,7 +269,7 @@ export const useAppSelector = <T>(selector: (state: RootState) => T): T =>
 ## src/store/__tests__/makeTestHarness.ts
 
 The one test seam: an isolated store over the app's own `reducer` map, with only the listeners
-under test registered through the app's own `registerListener`, and every dispatched action
+under test registered on the app's own `makeListenerMiddleware`, and every dispatched action
 recorded. Full source and rules in
 [building-ripe-tests → the harness](../building-ripe-tests/SKILL.md#the-harness); scaffold it
 verbatim from there. It lives inside `store/` because it is the store's test seam, not a
@@ -274,7 +280,8 @@ project-wide `src/test-utils.ts`.
 ## src/store/__tests__/listener.test.ts
 
 Proves the `onError` wiring end to end: a listener that throws reaches the console driver exactly
-once, through the real seam. Vitest runs as a dev build, so the console driver prints.
+once, through the real seam. The harness builds its middleware with the app's own
+`makeListenerMiddleware`, so this test fails if the app's middleware loses its `onError`. Vitest runs as a dev build, so the console driver prints.
 
 ```typescript
 import { afterEach, describe, expect, it, vi } from 'vitest';

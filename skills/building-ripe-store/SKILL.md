@@ -65,7 +65,7 @@ A full Ripe feature is one vertical slice, built in this order. If a spec or int
 ```
 store/
 ├── store.ts          # the reducer map, RootState, makeStore(router, preloadedState?) (root)
-├── listener.ts       # registerListener + initAppListeners, whose onError reports an uncaught throw (root)
+├── listener.ts       # makeListenerMiddleware (onError reports an uncaught throw) + initAppListeners (root)
 ├── types.ts          # Shared types (Listener union, LOADING_STATES)
 ├── failure.ts        # The failure-action payload (FailurePayload) + isFailureAction (root)
 ├── index.ts          # Re-exports + typed hooks
@@ -185,8 +185,8 @@ import { reportError } from "./monitoring/api/monitoring";
 
 export type AppStartListening = TypedStartListening<RootState, AppDispatch, ListenerExtra>;
 
-/** The one path from a `Listener` entry into RTK — the app and the test harness both use it. */
-export function registerListener(startListening: AppStartListening, entry: Listener): void {
+/** The one path from a `Listener` entry into RTK. */
+function registerListener(startListening: AppStartListening, entry: Listener): void {
 	if ("actionCreator" in entry) {
 		startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
 	} else {
@@ -194,19 +194,22 @@ export function registerListener(startListening: AppStartListening, entry: Liste
 	}
 }
 
-/** A throw no listener caught, reported once, with its stack (see Reporting failures).
- *  The app and the test harness both pass it as `onError`. */
-export const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
+/** A throw no listener caught, reported once, with its stack (see Reporting failures). */
+const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
 	reportError("store/listener", error, { raisedBy });
+
+/** The one place a listener middleware is built: the app and the test harness both call it,
+ *  so a test runs the production middleware, `onError` included. */
+export function makeListenerMiddleware(extra: ListenerExtra, entries: Listener[]) {
+	const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
+	const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
+	for (const entry of entries) registerListener(startListening, entry);
+	return listenerMiddleware;
+}
 
 /** Every listener is handed `extra` — the app's router, for its redirects. */
 export function initAppListeners(extra: ListenerExtra) {
-	const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
-	const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const group of listeners) {
-		for (const entry of group) registerListener(startAppListening, entry);
-	}
-	return listenerMiddleware;
+	return makeListenerMiddleware(extra, listeners.flat());
 }
 ```
 

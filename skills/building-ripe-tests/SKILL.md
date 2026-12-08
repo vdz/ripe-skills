@@ -28,21 +28,21 @@ A listener test file has `describe('hydration on setLocation')`, `describe('erro
 
 `makeTestHarness(listeners?, options?)` is the bedrock. It lives at `src/store/__tests__/makeTestHarness.ts` — inside the store, because it is the store's test seam — and builds an isolated store with:
 - The **app's own reducer map** (`import { reducer } from '@/store/store'`), so a test sees exactly the app's shape and the app's defaults. A harness with a hand-built reducer drifts from the app, and a test against a drifted harness proves nothing.
-- A listener middleware with only the listeners under test registered — through the app's own `registerListener`, so a test registers a listener exactly the way production does — and the app's own `reportUncaught` as `onError`, so a throw a listener doesn't catch is reported in a test the way it is in production.
+- A listener middleware with only the listeners under test registered, built by the app's own `makeListenerMiddleware` — the function `initAppListeners` builds production's with — so a listener registers, and a throw it doesn't catch is reported, exactly the way it is in production.
 - A logging middleware that records every dispatched action (`harness.dispatched`), including listener-initiated follow-ups.
 - A router handed to every listener as `extra.router`, the way `makeStore` hands in the app's: a memory router at `/` by default (`makeTestRouter()`), or `options.router`. `harness.router` is that same router, so a test reads where a listener sent it.
 - An optional `preloadedState`, the way the boot hands a saved session to `makeStore`. Branches left out keep their reducer defaults.
 
 ```typescript
 // src/store/__tests__/makeTestHarness.ts
-import { configureStore, createListenerMiddleware, isAction } from '@reduxjs/toolkit';
+import { configureStore, isAction } from '@reduxjs/toolkit';
 import type { EnhancedStore, Middleware, UnknownAction } from '@reduxjs/toolkit';
 import { createMemoryRouter } from 'react-router-dom';
 import type { AppRouter } from '@/router/types';
-import type { Listener, ListenerExtra } from '@/store/types';
+import type { Listener } from '@/store/types';
 import { reducer } from '@/store/store';
-import type { RootState, AppDispatch } from '@/store/store';
-import { registerListener, reportUncaught } from '@/store/listener';
+import type { RootState } from '@/store/store';
+import { makeListenerMiddleware } from '@/store/listener';
 
 export interface TestHarness {
 	/** The isolated store under test, with the supplied listeners wired in. */
@@ -68,12 +68,7 @@ export function makeTestRouter(): AppRouter {
 
 export function makeTestHarness(listeners: Listener[] = [], options: TestHarnessOptions = {}): TestHarness {
 	const router = options.router ?? makeTestRouter();
-	const extra: ListenerExtra = { router };
-	const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
-	const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const entry of listeners) {
-		registerListener(startListening, entry);
-	}
+	const listenerMiddleware = makeListenerMiddleware({ router }, listeners);
 
 	const dispatched: UnknownAction[] = [];
 	const loggingMiddleware: Middleware = () => (next) => (action) => {

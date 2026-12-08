@@ -53,7 +53,7 @@ export const listener: Listener[] = [
 ];
 ```
 
-All listener arrays are registered centrally in `store/listener.ts`: `initAppListeners(extra)` walks them and hands each entry to `registerListener(startListening, entry)` — the same function the test harness uses, so a listener runs identically in the app and under test. `Listener` is the discriminated union from `store/types.ts` (see [SKILL.md → The `Listener` Union](SKILL.md#the-listener-union)); an entry is either `{ actionCreator, effect }` or `{ matcher, effect }`, never both, never neither.
+All listener arrays are registered centrally in `store/listener.ts`: `initAppListeners(extra)` walks them and hands them to `makeListenerMiddleware(extra, entries)` — the same function the test harness builds its middleware with, so a listener runs identically in the app and under test, `onError` included. `Listener` is the discriminated union from `store/types.ts` (see [SKILL.md → The `Listener` Union](SKILL.md#the-listener-union)); an entry is either `{ actionCreator, effect }` or `{ matcher, effect }`, never both, never neither.
 
 **Narrowing the payload.** `effect` receives `UnknownAction`. Read the payload only after the creator's own guard, which is the RTK way and needs no cast:
 
