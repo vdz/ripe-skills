@@ -44,16 +44,16 @@ The router reads the address bar when it is made. Whatever changes the URL befor
 
 ## Route Definitions
 
-Routes use a custom `AppRouteObject` that extends React Router's type with a `name` property:
+Routes use a custom `AppRouteObject`: React Router's route type with a `name` property. It is a union type, because React Router's `RouteObject` is itself a union (index and non-index routes) and an interface cannot extend a union:
 
 ```typescript
 // src/router/types.ts
-import type { RouteObject, createHashRouter } from "react-router-dom";
+import type { IndexRouteObject, NonIndexRouteObject, createHashRouter } from "react-router-dom";
 
-export interface AppRouteObject extends Omit<RouteObject, "children"> {
-  name: string;
-  children?: AppRouteObject[];
-}
+/** A route with the app's vocabulary name. */
+export type AppRouteObject =
+  | (IndexRouteObject & { name: string })
+  | (Omit<NonIndexRouteObject, "children"> & { name: string; children?: AppRouteObject[] });
 
 /** The app's router: the hash (or browser) one in the app, a memory one in a
  *  test. All are the same data router, so a listener navigates each the same way. */

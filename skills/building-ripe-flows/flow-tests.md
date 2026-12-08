@@ -61,7 +61,7 @@ const intake = (store: ReturnType<typeof makeStore>, step: string, patch: Record
 	store.dispatch(setStepData({ flowId: FLOW_ID, step, patch }));
 ```
 
-> The harness registers through the app's own `registerListener`, so a listener behaves in the test exactly as in production — the [never-hand-roll-a-store rule](../building-ripe-tests/SKILL.md#the-harness) applies to flow tests too. A hand-rolled `configureStore` with `l.actionCreator as never` is two findings at once (`TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`). `[contract-only]` `@mcesystems/dtl` ships an older twin, `src/test/makeStore.ts`; an app that carried it over deletes it in favour of `store/__tests__/makeTestHarness.ts`.
+> The harness builds its listener middleware with the app's own `makeListenerMiddleware`, so a listener behaves in the test exactly as in production — the [never-hand-roll-a-store rule](../building-ripe-tests/SKILL.md#the-harness) applies to flow tests too. A hand-rolled `configureStore` with `l.actionCreator as never` is two findings at once (`TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`). `[contract-only]` `@mcesystems/dtl` ships an older twin, `src/test/makeStore.ts`; an app that carried it over deletes it in favour of `store/__tests__/makeTestHarness.ts`.
 
 ## The Step-Order Test
 

@@ -135,6 +135,8 @@ incrementCartItemQuantity    // descriptive multi-word is fine
 
 Action types in the store namespace use slash-separated keys: `'products/fetchProducts'`, `'products/fetchProductsSuccess'`.
 
+A failure action's payload is the shared `FailurePayload` from `@/store/failure` (`{ failure: { kind, where, reason, … } }`), so the monitoring listener matches it whatever the branch. When the reducer needs more (the id being read, the value to roll back to), the branch declares `<Action>Payload extends FailurePayload` in its `types.ts` and adds the fields. See [SKILL.md → Reporting failures](SKILL.md#reporting-failures).
+
 ### Payload type names
 
 Payload type names are PascalCase versions of the action name with a `Payload` suffix:
@@ -142,7 +144,7 @@ Payload type names are PascalCase versions of the action name with a `Payload` s
 ```typescript
 fetchProducts        → no payload
 fetchProductsSuccess → FetchProductsSuccessPayload
-fetchProductsFailure → FetchProductsFailurePayload
+fetchProductsFailure → FailurePayload, or FetchProductsFailurePayload extends FailurePayload
 addToCart            → AddToCartPayload
 ```
 
@@ -182,4 +184,5 @@ The action namespace prefix (`products/...`) reflects the *feature owning the ac
 | `toggleSidebar` (boolean payload) | Hides intent in payload | Split into `showSidebar` / `hideSidebar` |
 | `productsFetchedAndShown` | Compound event — what's the actual transition? | Two actions: `fetchProductsSuccess` then `productListShown` (or model with selectors) |
 | Payload interface in the actions file | Couples types to actions; reducer can't import without circular ref | Always define payloads in the branch's `types.ts` |
+| Failure payload `{ error: string }` | The monitoring listener matches the shared `failure` shape, so this failure is never reported, and the message invites the component to show it as is | Use `FailurePayload` (`{ failure }`); the component renders its own copy from the reason |
 | `setActiveProduct(product: Product)` (full object) | Listeners and components dispatch with whatever they have; this couples them to the full shape | Pass an ID: `setActiveProduct({ productId: string })`. Selectors read `byId[productId]` |

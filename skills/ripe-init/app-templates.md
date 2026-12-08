@@ -85,15 +85,17 @@ export { App } from './App';
 
 ## src/router/types.ts
 
-Extends React Router's `RouteObject` with a required `name` field for the application vocabulary.
+Adds a required `name` field to React Router's routes for the application vocabulary. `RouteObject`
+is a union (an index route has no children), which an interface cannot extend, so `name` is added to
+each member.
 
 ```typescript
-import type { RouteObject, createHashRouter } from 'react-router-dom';
+import type { IndexRouteObject, NonIndexRouteObject, createHashRouter } from 'react-router-dom';
 
-export interface AppRouteObject extends RouteObject {
-  name: string;
-  children?: AppRouteObject[];
-}
+/** A route with the app's vocabulary name. */
+export type AppRouteObject =
+  | (IndexRouteObject & { name: string })
+  | (Omit<NonIndexRouteObject, 'children'> & { name: string; children?: AppRouteObject[] });
 
 /** The app's router: the hash one in the app, a memory one in a test. Both are
  *  the same data router, so a listener navigates either the same way. */

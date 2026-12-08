@@ -7,6 +7,8 @@
 - Testing a once-only hydration listener
 - Stubbing a service module (`window.mce`, `localStorage`)
 - Asserting that a listener navigated (or corrected the URL)
+- Asserting the failure action a listener dispatched
+- Testing the monitoring listener (reported, unexpected, expected)
 - Debugging "my listener test poisons the next test"
 
 ## Contents
@@ -16,6 +18,8 @@
 - Service-module stubbing
 - Asserting a navigation
 - Asserting absence
+- Asserting a failure action
+- Testing the monitoring listener
 - Once-only guard tests
 - Pipeline tests crossing branches
 
@@ -203,6 +207,74 @@ harness.store.dispatch(setSearch({ query: 'a' }));
 await vi.advanceTimersByTimeAsync(50);   // before the 150ms debounce
 expect(actionTypes(harness)).not.toContain('demos/searchExecuted');
 ```
+
+## Asserting a Failure Action
+
+A listener that meets a failure dispatches its failure action, carrying `{ failure: { kind, where, reason, … } }`, and never calls the seam (see [building-ripe-store → Reporting failures](../building-ripe-store/SKILL.md#reporting-failures)). Its test asserts that action: the kind, the `where` and the `reason`, which are what the monitoring listener groups and filters by. It does not mock `api/monitoring`, because the branch has none, and it does not assert a report. Whether that failure is reported, or is an expected outcome, is the monitoring listener's test, below.
+
+```typescript
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { UnknownAction } from '@reduxjs/toolkit';
+import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
+import type { Listener } from '@/store/types';
+import { fetchProducts, fetchProductsFailure } from '../products.actions';
+
+const api = vi.hoisted(() => ({ getProducts: vi.fn() }));
+
+vi.mock('../api/getProducts', () => api);
+
+async function loadListener(): Promise<Listener[]> {
+	return (await import('../products.listener')).listener;
+}
+
+function failureOf(dispatched: UnknownAction[]) {
+	const action = dispatched.find((a) => fetchProductsFailure.match(a));
+	return action && fetchProductsFailure.match(action) ? action.payload.failure : undefined;
+}
+
+describe('products.listener — failures', () => {
+	beforeEach(() => {
+		vi.resetModules();
+		api.getProducts.mockReset();
+	});
+
+	it('dispatches a timeout as a failure at products/fetchProducts', async () => {
+		api.getProducts.mockResolvedValue({ ok: false, reason: 'timeout' });
+		const harness = makeTestHarness(await loadListener());
+
+		harness.store.dispatch(fetchProducts());
+
+		await vi.waitFor(() =>
+			expect(failureOf(harness.dispatched)).toMatchObject({ kind: 'failure', where: 'products/fetchProducts', reason: 'timeout' }),
+		);
+	});
+
+	it('dispatches a thrown exception with the reason thrown', async () => {
+		api.getProducts.mockRejectedValue(new Error('boom'));
+		const harness = makeTestHarness(await loadListener());
+
+		harness.store.dispatch(fetchProducts());
+
+		await vi.waitFor(() =>
+			expect(failureOf(harness.dispatched)).toMatchObject({ where: 'products/fetchProducts', reason: 'thrown', message: 'boom' }),
+		);
+	});
+});
+```
+
+- **Assert the kind, the where and the reason; not the details.** They are what the monitoring listener matches. `toMatchObject` leaves `message`, `status` and `details` out unless one is the point of the test.
+- **An expected outcome is still a failure action.** `notInRegion` gets the same test as `timeout`. That it is not reported is the monitoring listener's `EXPECTED` list, tested there.
+- **A listener test that mocks `api/monitoring` outside `store/monitoring` is a smell.** The call site is reporting; move the decision into the monitoring listener (`ripe-audit` → `STORE-M-FAILURE-LOST`).
+
+## Testing the Monitoring Listener
+
+The monitoring listener is the one listener that calls the seam, so it is the one listener whose tests mock `../api/monitoring`. When the operator has turned on reporting handled failures, it gets three tests: a failure action is reported, grouped by `[where, reason]`; an unexpected state is reported as unexpected; an expected outcome is not reported. The full test file is in [ripe-init → monitoring-templates.md → Reporting handled failures](../ripe-init/monitoring-templates.md#reporting-handled-failures-the-operators-call). Three things make it sound:
+
+- **A test-local failure action.** `createAction<FailurePayload>('test/somethingFailed')` stands in for any branch's failure action. The listener matches the payload, not the type, so the test does not import a feature branch.
+- **The mocks come from `vi.hoisted`.** A hoisted object gives every load of the mocked module the same functions, and `vi.clearAllMocks()` in `beforeEach` keeps each test's calls its own. A factory that returned a new `vi.fn()` would hand a freshly loaded listener a different function from the one the test holds.
+- **Prove "not reported" with a later report.** Dispatch the expected failure, then a reported one, and wait for the second report. Listeners run in dispatch order, so once it is in, the expected one has had its turn; `toHaveBeenCalledTimes(1)` then proves it was skipped. Asserting `not.toHaveBeenCalled()` straight after a dispatch can pass before the effect has run.
+
+When the operator adds a rule to the monitoring listener (ignore a reason, sample a noisy call site), the rule gets a test here, in the same shape.
 
 ## Once-Only Guard Tests
 

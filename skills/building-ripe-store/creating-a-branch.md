@@ -98,10 +98,6 @@ export interface FetchProductsSuccessPayload {
 	items: string[];
 	byId: Record<string, Product>;
 }
-
-export interface FetchProductsFailurePayload {
-	error: string;
-}
 ```
 
 ---
@@ -113,14 +109,13 @@ See [action-payloads.md](action-payloads.md) for the full rules and naming guida
 ```typescript
 // store/products/products.actions.ts
 import { createAction } from '@reduxjs/toolkit';
-import type {
-	FetchProductsSuccessPayload,
-	FetchProductsFailurePayload,
-} from './types';
+import type { FailurePayload } from '@/store/failure';
+import type { FetchProductsSuccessPayload } from './types';
 
 export const fetchProducts = createAction('products/fetchProducts');
 export const fetchProductsSuccess = createAction<FetchProductsSuccessPayload>('products/fetchProductsSuccess');
-export const fetchProductsFailure = createAction<FetchProductsFailurePayload>('products/fetchProductsFailure');
+// The shared failure payload, so the monitoring listener sees it
+export const fetchProductsFailure = createAction<FailurePayload>('products/fetchProductsFailure');
 ```
 
 ---
@@ -227,23 +222,26 @@ import {
 	fetchProductsFailure,
 } from './products.actions';
 import { fetchProducts as fetchProductsApi } from './api/fetchProducts';
+import { FAILURE_KINDS, thrownFailure } from '@/store/failure';
 
 export const listener: Listener[] = [
 	{
 		actionCreator: fetchProducts,
 		effect: async (_, { dispatch, getState }) => {
+			const where = 'products/fetchProducts';
 			const shopId = getState().shop.id;
 
 			if (!shopId) {
-				dispatch(fetchProductsFailure({ error: 'No shop selected' }));
+				// The journey selects a shop before this page; reaching it without one is unexpected.
+				dispatch(fetchProductsFailure({ failure: { kind: FAILURE_KINDS.unexpected, where, reason: 'noShop' } }));
 				return;
 			}
 
 			try {
 				const payload = await fetchProductsApi();
 				dispatch(fetchProductsSuccess(payload));
-			} catch {
-				dispatch(fetchProductsFailure({ error: 'Failed to fetch products' }));
+			} catch (err) {
+				dispatch(fetchProductsFailure({ failure: thrownFailure(where, err) }));
 			}
 		},
 	},
@@ -299,7 +297,7 @@ Before considering the branch done:
 - [ ] State has complete defaults — no `undefined`
 - [ ] Collections use the dual structure (`items` + `byId`)
 - [ ] Status uses `LOADING_STATES.*`, not bare strings
-- [ ] Listener handles all error cases (`try`/`catch` + failure dispatch)
+- [ ] Listener handles all error cases (`try`/`catch` + a failure action carrying `{ failure }`; no report call — the monitoring listener reports)
 - [ ] Tests exist in `__tests__/`
 - [ ] Reducer registered in the `reducer` map in `store.ts`
 - [ ] Listener registered in the `listeners` array in `listener.ts`

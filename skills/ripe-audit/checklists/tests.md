@@ -47,7 +47,7 @@ rg -n "configureStore\(" src --type ts | rg -v 'src/store/store\.ts|src/store/__
 rg -n "combineReducers\(|reducer:\s*\{" src --glob '**/__tests__/**'   # a harness with its own reducer map has drifted from the app
 ```
 **False positives:** none expected. If the harness genuinely doesn't fit, grow the harness rather than bypass it. A second harness (a carried-over `makeStore` from a library) is the finding, not a false positive.
-**Fix template:** replace the inline `configureStore({...})` with `makeTestHarness(listenerArray, { preloadedState })` from `@/store/__tests__/makeTestHarness`; the harness must import the app's `reducer` map and register through the app's `registerListener`.
+**Fix template:** replace the inline `configureStore({...})` with `makeTestHarness(listenerArray, { preloadedState })` from `@/store/__tests__/makeTestHarness`; the harness must import the app's `reducer` map and build its listener middleware with the app's `makeListenerMiddleware`.
 
 ---
 

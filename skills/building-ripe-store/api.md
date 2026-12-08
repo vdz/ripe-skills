@@ -13,7 +13,7 @@
 - Thin fronts over `lib/modules/`
 - The app's own types: a client's types stop at `api/`, the api function formats into the branch's
 - Hardware modules: keyed by id, with a generation counter
-- Honest results, not exceptions
+- Honest results, not exceptions (the listener turns a reason into a failure action)
 - `config.ts` — the one reader of `import.meta.env`
 
 ## The Rule
@@ -57,6 +57,8 @@ Deep implementations live in `lib/modules/` — the webview bridge with its hand
 // store/session/api/webview.ts — the front
 export { installWebviewHandler, resolveBootMode, readTransportParams } from "@/lib/modules/webview";
 ```
+
+The error-reporting seam is one of these modules, with one difference: only the monitoring branch has a front over it, `store/monitoring/api/monitoring.ts`. Every other branch dispatches a failure action and imports no report call ([SKILL.md → Reporting failures](SKILL.md#reporting-failures)).
 
 Now the listener imports from its own `api/`, the grep rule holds, and the module can be swapped or mocked at one seam per branch. A pure codec in `lib/modules/` (the snapshot builder: state in, snapshot out, no I/O) is imported directly like any helper — the front is for the side-effecting surface only.
 
@@ -209,7 +211,7 @@ export type SendResult = { ok: true } | { ok: false; reason: SendFailureReason }
 export async function sendAssessmentCode(code: string): Promise<SendResult> { /* … */ }
 ```
 
-The listener switches on `result.ok` and dispatches the matching action; the reducer stores a status; the button renders it. When the outside world is not ready (the recipient's phone number has no source yet), the api says so with a reason instead of pretending success, and this file is the only one that changes when it is.
+The listener switches on `result.ok` and dispatches the matching action; on `ok: false` that is the failure action, with the reason in its `failure` (see [SKILL.md → Reporting failures](SKILL.md#reporting-failures)). The api function itself never reports, and neither does the listener; the reducer stores a status; the button renders it; the monitoring listener decides whether an engineer hears about it. When the outside world is not ready (the recipient's phone number has no source yet), the api says so with a reason instead of pretending success, and this file is the only one that changes when it is.
 
 `try`/`catch` + a failure action is still right for the classic fetch that either returns data or fails — see [listeners.md → Error Handling](listeners.md#error-handling).
 

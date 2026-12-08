@@ -65,8 +65,9 @@ A full Ripe feature is one vertical slice, built in this order. If a spec or int
 ```
 store/
 ├── store.ts          # the reducer map, RootState, makeStore(router, preloadedState?) (root)
-├── listener.ts       # registerListener + initAppListeners (root)
+├── listener.ts       # makeListenerMiddleware (onError reports an uncaught throw) + initAppListeners (root)
 ├── types.ts          # Shared types (Listener union, LOADING_STATES)
+├── failure.ts        # The failure-action payload (FailurePayload) + isFailureAction (root)
 ├── index.ts          # Re-exports + typed hooks
 ├── __tests__/
 │   └── makeTestHarness.ts        # the one test harness, built from the same reducer map
@@ -124,6 +125,7 @@ Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevic
 | Writing or naming a selector — inline vs named vs memoised | [selectors.md](selectors.md) |
 | Writing or modifying a listener (single, matcher, debounce, hydration, error handling, a hardware check's run) | [listeners.md](listeners.md) |
 | Adding a network or platform call — where it lives, who may call it, the grep rule | [api.md](api.md) |
+| Handling a failure in a listener — dispatch the failure action; the monitoring listener reports it | [Reporting failures](#reporting-failures) below |
 | Wiring a generated service client — whose types the state uses, where the formatting happens | [api.md → The App's Own Types](api.md#the-apps-own-types) |
 | Deciding which tests a new branch ships with | [testing.md](testing.md) |
 | Looking up the canonical scaffold for root files | [store-templates.md](../ripe-init/store-templates.md) |
@@ -176,14 +178,15 @@ export type Listener = ActionListener | MatcherListener;
 ```typescript
 // store/listener.ts (excerpt)
 import { createListenerMiddleware } from "@reduxjs/toolkit";
-import type { TypedStartListening } from "@reduxjs/toolkit";
+import type { ListenerErrorHandler, TypedStartListening } from "@reduxjs/toolkit";
 import type { Listener, ListenerExtra } from "./types";
 import type { RootState, AppDispatch } from "./store";
+import { reportError } from "./monitoring/api/monitoring";
 
 export type AppStartListening = TypedStartListening<RootState, AppDispatch, ListenerExtra>;
 
-/** The one path from a `Listener` entry into RTK — the app and the test harness both use it. */
-export function registerListener(startListening: AppStartListening, entry: Listener): void {
+/** The one path from a `Listener` entry into RTK. */
+function registerListener(startListening: AppStartListening, entry: Listener): void {
 	if ("actionCreator" in entry) {
 		startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
 	} else {
@@ -191,14 +194,22 @@ export function registerListener(startListening: AppStartListening, entry: Liste
 	}
 }
 
+/** A throw no listener caught, reported once, with its stack (see Reporting failures). */
+const reportUncaught: ListenerErrorHandler = (error, { raisedBy }) =>
+	reportError("store/listener", error, { raisedBy });
+
+/** The one place a listener middleware is built: the app and the test harness both call it,
+ *  so a test runs the production middleware, `onError` included. */
+export function makeListenerMiddleware(extra: ListenerExtra, entries: Listener[]) {
+	const listenerMiddleware = createListenerMiddleware({ extra, onError: reportUncaught });
+	const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
+	for (const entry of entries) registerListener(startListening, entry);
+	return listenerMiddleware;
+}
+
 /** Every listener is handed `extra` — the app's router, for its redirects. */
 export function initAppListeners(extra: ListenerExtra) {
-	const listenerMiddleware = createListenerMiddleware({ extra });
-	const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const group of listeners) {
-		for (const entry of group) registerListener(startAppListening, entry);
-	}
-	return listenerMiddleware;
+	return makeListenerMiddleware(extra, listeners.flat());
 }
 ```
 
@@ -283,6 +294,54 @@ const listeners: Listener[][] = [
 
 A branch isn't live until **both** are registered. Registration order is almost never load-bearing — RTK runs matching listeners concurrently — but when it is (a hardware-release listener that must fire before the one that moves the cursor and opens the next device), put the dependency in a comment on the array.
 
+## Reporting failures
+
+A failure the user can recover from still has to reach an engineer. A listener that meets one does not report it: it **dispatches its failure action**, and the payload describes the failure. One **monitoring listener** per app (`store/monitoring/monitoring.listener.ts`, scaffolded by `ripe-init`) matches every failure action and decides what is reported. The terms are the ones in ripe-skills `GLOSSARY.md` → Error reporting; the decision is ADR 0002.
+
+| What the listener met | What it dispatches (`failure` in the payload, from `@/store/failure`) |
+|---|---|
+| A **failure**: an api function's `{ ok: false, reason }` | `{ kind: FAILURE_KINDS.failure, where, reason: result.reason }` |
+| An **error**: a thrown exception it caught | `thrownFailure(where, err)`: the reason `thrown`, the exception's message |
+| An **unexpected state**: one the journey should make impossible | `{ kind: FAILURE_KINDS.unexpected, where, reason: "<shortName>" }` (reported at warning level, never pages anyone) |
+| An **expected outcome**: a reason the journey plans for (cancelled, not eligible) | the same failure action; the monitoring listener lists the reason as expected |
+
+`where` is `<branch>/<listener>`, such as `products/fetchProducts`. A report is grouped by `[where, reason]`, so keep `reason` a fixed string and put variable facts in `details`. `details` holds ids and counts, never customer data.
+
+The rules:
+
+1. **Every failure is a dispatched failure action.** A `catch` or an `{ ok: false }` branch never ends silently. Its failure action carries `{ failure }`, with the branch's own fields beside it when the reducer needs them (the id being read, the value to roll back to). A failure the user never sees still dispatches one; it simply has no reducer case.
+2. **Call sites never report.** No listener outside `store/monitoring` imports a report call, and no branch but `store/monitoring` has an `api/monitoring.ts`. The api function never reports, and neither does the reducer.
+3. **The monitoring listener decides.** What is reported, which reasons are expected outcomes at which call site, what is ignored or sampled: all of it lives in that one listener. To stop reporting a noisy failure, change that listener, not the call site. Reporting handled failures is the operator's call (on when the engineer asks); call sites dispatch failure actions either way.
+4. **An uncaught throw is reported once, by `onError`.** The listener middleware's `onError` in `store/listener.ts` calls `reportError` with the exception and its stack. A listener does not wrap its whole body in `try`/`catch` to report; it catches what it can recover from.
+5. **Components never report.** A component dispatches and renders. A render crash is caught by the monitoring driver's root error handler, outside the store.
+
+```typescript
+// store/products/products.listener.ts (excerpt)
+import { FAILURE_KINDS, thrownFailure } from "@/store/failure";
+import { getProducts } from "./api/getProducts";
+
+{
+	actionCreator: fetchProducts,
+	effect: async (_, { dispatch }) => {
+		const where = "products/fetchProducts";
+		try {
+			const result = await getProducts();
+			if (result.ok) {
+				dispatch(fetchProductsSuccess({ products: result.products }));
+				return;
+			}
+			dispatch(fetchProductsFailure({ failure: { kind: FAILURE_KINDS.failure, where, reason: result.reason } }));
+		} catch (err) {
+			dispatch(fetchProductsFailure({ failure: thrownFailure(where, err) }));
+		}
+	},
+},
+```
+
+`notInRegion` is a reason the journey plans for: the screen says the catalogue is regional. It still dispatches `fetchProductsFailure`, and the monitoring listener lists `notInRegion` under `products/fetchProducts` as an expected outcome ([ripe-init → monitoring-templates.md → Reporting handled failures](../ripe-init/monitoring-templates.md#reporting-handled-failures-the-operators-call)). The payload type is `FetchProductsFailurePayload extends FailurePayload`, or `FailurePayload` itself when the branch adds nothing.
+
+A listener's tests assert the failure action it dispatched, with its `where` and `reason`, and never mock the seam. Whether a reason is reported or expected is the monitoring listener's test. See `building-ripe-tests` → [listener-tests.md → Asserting a Failure Action](../building-ripe-tests/listener-tests.md#asserting-a-failure-action).
+
 ## Workflow Checklist
 
 ```
@@ -299,7 +358,8 @@ Store Branch Progress:
 - [ ] Verify: reducer `if`s guard data invariants only (e.g. member exists before delete/update) — no business decisions, no API calls
 - [ ] Verify: payloads arrive pre-formatted (match state shape)
 - [ ] Verify: service-client types are imported under `api/` only; `types.ts` declares its own (Cardinal Rule 7)
-- [ ] Verify: listeners handle all error cases
+- [ ] Verify: listeners handle all error cases — every `catch` and `{ ok: false }` dispatches a failure action carrying `{ failure }` (see Reporting failures)
+- [ ] Verify: the branch imports no report call and has no `api/monitoring.ts`; no component reports
 - [ ] Verify: no useEffect in components fetching this branch's data
 - [ ] Verify: no `as` in the branch (narrow with `.match`, type predicates, typed factories)
 - [ ] Verify: lint the way CI does — from the repo root with the root config — before every commit

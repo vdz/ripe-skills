@@ -89,7 +89,7 @@ src/components/<Feature>/        # the view
 └── types.ts                     # only when a component owns a type; step props are StepViewProps { flowId, step }
 ```
 
-There is no `<feature>.definition.ts` and no `<feature>.brain.ts`. The step list lives in the reducer's initial state so it reads off the page; the brain is the listener, named `<feature>.listener.ts` like every other branch's. Wire the journey in at the root: declare it in `initialState.byId` in `flows.reducer.ts` (wrapped in `uniqueSteps`) and append its listener to `listeners: Listener[][]` in `listener.ts`. A journey isn't live until both are there. Full walkthrough: [creating-a-flow.md](creating-a-flow.md).
+There is no `<feature>.definition.ts` and no `<feature>.brain.ts`. The step list lives in the reducer's initial state so it reads off the page; the brain is the listener, named `<feature>.listener.ts` like every other branch's. Wire the journey in at the root: declare it in `initialState.byId` in `flows.reducer.ts` (wrapped in `uniqueSteps`) and append its listener to `listeners: Listener[][]` in `listener.ts`. A journey isn't live until both are there. Full walkthrough: [creating-a-flow.md](creating-a-flow.md). The app's first flow also adds the `flowStart`/`flowSetCurrent` entry to `store/monitoring/monitoring.listener.ts`, so every report carries the flow and step ([ripe-init → monitoring-templates.md](../ripe-init/monitoring-templates.md#srcstoremonitoringmonitoringlistenerts)).
 
 > **Portability (ADR-0006).** Store-side wiring imports a feature's reducer/listener by its **narrowest** module path, never a barrel — a barrel re-exports components that import `@/store`, closing an ESM cycle. Barrels are host-side only. The build (`tsc` + `vite build`) is the cycle gate.
 

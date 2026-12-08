@@ -56,12 +56,15 @@ src/
 ├── lib/
 │   ├── utils/         # Pure helpers called from listeners (no Redux)
 │   └── modules/       # Deep implementations fronted by a store/<branch>/api/ function
+│       └── monitoring/ # Error-reporting seam: reportError · reportFailure · reportUnexpected · setMonitoringContext
 ├── store/
 │   ├── store.ts       # reducer map + makeStore(router, preloadedState?)
-│   ├── listener.ts    # registerListener + initAppListeners
+│   ├── listener.ts    # makeListenerMiddleware (onError reports an uncaught throw) + initAppListeners
 │   ├── types.ts       # Shared types (Listener union, LoadingState)
+│   ├── failure.ts     # The failure-action payload + isFailureAction
 │   ├── __tests__/     # makeTestHarness — the one test seam
 │   ├── app/           # App state branch
+│   ├── monitoring/    # Listener only, the one caller of the seam: monitoring context (+ failure actions, if on)
 │   └── router/        # React Router ↔ Redux bridge
 ├── components/        # Every React component; grouping folders allowed
 │   ├── App/           # Root component with setLocation bridge
@@ -84,8 +87,8 @@ src/
 ```bash
 npm install
 npm run dev           # dev server
-npx vitest run        # run tests
-npx tsc --noEmit      # type check
+npm test              # run tests
+npm run typecheck     # type check
 npm run lint          # from the repo root when the app lives in a monorepo — CI lints from there
 ```
 
