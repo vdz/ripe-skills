@@ -49,7 +49,10 @@ function installOne(name) {
     process.exit(1);
   }
   fs.mkdirSync(SKILLS_DEST, { recursive: true });
-  copyDir(path.join(SKILLS_SRC, name), path.join(SKILLS_DEST, name));
+  const dest = path.join(SKILLS_DEST, name);
+  // Replace the folder: a guide removed or renamed in a release must not stay behind.
+  fs.rmSync(dest, { recursive: true, force: true });
+  copyDir(path.join(SKILLS_SRC, name), dest);
   console.log(`  ✓ ${name}`);
 }
 
@@ -64,8 +67,8 @@ function listSkills() {
 function printHelp() {
   console.log(`
 Usage:
-  npx ripe-skills               Install all skills
-  npx ripe-skills add <name>    Install one skill
+  npx ripe-skills               Install all skills (replaces each Ripe skill folder)
+  npx ripe-skills add <name>    Install one skill (replaces its folder)
   npx ripe-skills list          List available skills
 `);
 }

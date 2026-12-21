@@ -35,8 +35,8 @@ The complete example is the camera gate of the capture journey:
 
 ### A probe and a request answer yes or no, and throw when the question fails
 
-**Why:** "the user said no" is an answer, and the gate shows it. A question that failed is a failed call, and a failed call throws so that it gets a report.
-**Rule:** each of the two `api/` functions of a gate returns `true` when the precondition holds and `false` when it does not. It throws when the question itself fails. `probe` shows the user nothing. `request` shows the system prompt. `checkGate` has the `try`: it calls `reportError` and blocks the gate. A request that throws does not count as the one time the gate asks.
+**Why:** "the user said no" is an answer, and the gate shows it. A question that failed is a failed call, and a failed call throws so that it becomes a failure action.
+**Rule:** each of the two `api/` functions of a gate returns `true` when the precondition holds and `false` when it does not. It throws when the question itself fails. `probe` shows the user nothing. `request` shows the system prompt. `checkGate` has the `try`: it dispatches `flowGateFailure` and blocks the gate. A request that throws does not count as the one time the gate asks.
 **Check:** the type `Gate` permits nothing else; `tsc` fails.
 **Code:** `examples/store/capture/api/probeCameraPermission.ts`, `examples/store/capture/api/requestCameraPermission.ts`.
 

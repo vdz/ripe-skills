@@ -88,11 +88,11 @@ Known limit of the two forms: when the user leaves the step or refreshes before 
 **Check:** `FLOWS-H-ENTRY-NOT-IDEMPOTENT`. A tap: `examples/store/troubleshoot/__tests__/troubleshoot.refresh.test.ts` — "a refresh during the install joins the same install and starts no second one"; `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts` — the group "work that the server runs: the update". No tap: `examples/store/capture/__tests__/capture.refresh.test.ts` — "a refresh during the check of the photo joins the same check and starts no second one"; `examples/store/capture/__tests__/capture.gate.test.ts` — the group "the confirm step: work that starts with no tap".
 **Code:** a tap: `examples/store/troubleshoot/troubleshoot.listener.ts` — the entry of the `update` step and `updateInstallRequested`; `examples/store/troubleshoot/api/startInstall.ts`, `api/installFinished.ts`. No tap: `examples/store/capture/capture.listener.ts` — the entry of the `confirm` step; `examples/store/capture/capture.selectors.ts` — `selectPhotoCheckId`; `examples/store/capture/api/startPhotoCheck.ts`, `api/photoCheckFinished.ts`.
 
-### A failure is reported and stored
+### A failure is dispatched and stored
 
 **Why:** a failure that changes nothing leaves the user on a screen that does not answer.
-**Rule:** an `api/` function throws when the call fails. The effect has one `try` round the call. The `catch` calls `reportError('<feature>/<function>', error)` and, if the flow is still on the step, stores `failed: true` in the data of the step. The journey stays on the step.
-**Check:** `examples/store/cleanup/__tests__/cleanup.listener.test.ts` — "a cleanup that fails is reported and stored as failed, and Back returns to the choice".
+**Rule:** an `api/` function throws when the call fails. The effect has one `try` round the call. The `catch` dispatches the failure action of the call with `failure: thrownFailure('<feature>/<function>', error)` and, if the flow is still on the step, stores `failed: true` in the data of the step. The journey stays on the step.
+**Check:** `examples/store/cleanup/__tests__/cleanup.listener.test.ts` — "a cleanup that fails dispatches its failure and is stored as failed, and Back returns to the choice".
 **Code:** `examples/store/cleanup/cleanup.listener.ts` — the entry of the `cleaning` step.
 
 ### Back goes to the step the user came from

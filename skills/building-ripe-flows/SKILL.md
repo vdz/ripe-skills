@@ -22,7 +22,7 @@ Where the guides say nothing, the choice is the builder's.
 
 **The nuance mark.** A file of the feature can need a construct that the examples do not use: a hook that is not a store hook or a flow hook, a timer, a cast, `cancelActiveListeners`, `fork`, `take`, `condition`, `getOriginalState`, a lint or type suppression, a history move. Put `// NUANCED: <reason>` on the line immediately before it, and report it to the owner. Each mark is a question for the next version of this skill.
 
-The shipped code needs a project that `ripe-init` made: the `setLocation` bridge, `reportError`, the `Listener` type and `makeTestHarness`.
+The shipped code needs a project that `ripe-init` made: the `setLocation` bridge, `thrownFailure` of `src/store/failure.ts`, the `Listener` type and `makeTestHarness`.
 
 ## The whys
 

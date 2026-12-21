@@ -3,8 +3,8 @@ import { flowsWith } from '@/store/__tests__/flowsWith';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import type { TestHarness } from '@/store/__tests__/makeTestHarness';
 import { settle } from '@/store/__tests__/settle';
-import { reportError } from '@/shared/api/monitoring';
-import { flowBack, flowCancel, flowGoto, flowNext, flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
+import { thrownFailure } from '@/store/failure';
+import { flowBack, flowCancel, flowGateFailure, flowGoto, flowNext, flowSetCurrent, flowStart } from '@/store/flows/flows.actions';
 import { closeCamera } from '../api/closeCamera';
 import { openCamera } from '../api/openCamera';
 import { photoCheckFinished } from '../api/photoCheckFinished';
@@ -14,12 +14,19 @@ import { startPhotoCheck } from '../api/startPhotoCheck';
 import { takePhoto } from '../api/takePhoto';
 import { unwatchCameraPermission } from '../api/unwatchCameraPermission';
 import { watchCameraPermission } from '../api/watchCameraPermission';
-import { cameraPermissionChanged, cameraPermissionRecheckRequested, photoTakeRequested, previewRetryRequested } from '../capture.actions';
+import {
+	cameraPermissionChanged,
+	cameraPermissionRecheckRequested,
+	openCameraFailure,
+	photoCheckFailure,
+	photoTakeRequested,
+	previewRetryRequested,
+	takePhotoFailure,
+} from '../capture.actions';
 import { listener } from '../capture.listener';
 import { selectCameraGate, selectPhotoAccepted, selectPhotoCheckFailed, selectPhotoCheckId, selectPhotoFailed, selectPhotoId, selectPhotoTaking, selectPreview } from '../capture.selectors';
 import { CAPTURE_FLOW_ID as flowId, STEP } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/probeCameraPermission', () => ({ probeCameraPermission: vi.fn() }));
 vi.mock('../api/requestCameraPermission', () => ({ requestCameraPermission: vi.fn() }));
 vi.mock('../api/takePhoto', () => ({ takePhoto: vi.fn() }));
@@ -124,24 +131,24 @@ describe('the camera gate: arriving', () => {
 		expect(flow(harness)).toMatchObject({ status: 'active', currentStep: 'cameraPermission' });
 	});
 
-	it('a probe that fails is reported, and the gate is blocked', async () => {
+	it('a probe that fails dispatches its failure, and the gate is blocked', async () => {
 		vi.mocked(probeCameraPermission).mockRejectedValue(new Error('permissions unavailable'));
 		const harness = on('intro');
 
 		await send(harness, flowNext({ flowId }));
 
-		expect(reportError).toHaveBeenCalledWith('capture/cameraPermission', new Error('permissions unavailable'));
+		expect(harness.dispatched).toContainEqual(flowGateFailure({ flowId, step: STEP.cameraPermission, failure: thrownFailure('capture/cameraPermission', new Error('permissions unavailable')) }));
 		expect(requestCameraPermission).not.toHaveBeenCalled();
 		expect(gate(harness)).toBe('blocked');
 	});
 
-	it('a request that fails is reported, and the gate is blocked; the failure does not count as the one time the gate asks', async () => {
+	it('a request that fails dispatches its failure, and the gate is blocked; the failure does not count as the one time the gate asks', async () => {
 		vi.mocked(requestCameraPermission).mockRejectedValue(new Error('NotFoundError'));
 		const harness = on('intro');
 
 		await send(harness, flowNext({ flowId }));
 
-		expect(reportError).toHaveBeenCalledWith('capture/cameraPermission', new Error('NotFoundError'));
+		expect(harness.dispatched).toContainEqual(flowGateFailure({ flowId, step: STEP.cameraPermission, failure: thrownFailure('capture/cameraPermission', new Error('NotFoundError')) }));
 		expect(flow(harness).data.cameraPermission).toEqual({ gate: 'blocked' });
 	});
 });
@@ -328,7 +335,7 @@ describe('the camera gate: work in flight', () => {
 		expect(gate(harness)).toBe('checking');
 	});
 
-	it('a question that fails after the user left the gate is reported and stores nothing', async () => {
+	it('a question that fails after the user left the gate dispatches its failure and stores nothing', async () => {
 		const probe = deferred<boolean>();
 		vi.mocked(probeCameraPermission).mockReturnValue(probe.promise);
 		const harness = on('intro');
@@ -338,7 +345,7 @@ describe('the camera gate: work in flight', () => {
 		probe.reject(new Error('permissions unavailable'));
 		await settle();
 
-		expect(reportError).toHaveBeenCalledWith('capture/cameraPermission', new Error('permissions unavailable'));
+		expect(harness.dispatched).toContainEqual(flowGateFailure({ flowId, step: STEP.cameraPermission, failure: thrownFailure('capture/cameraPermission', new Error('permissions unavailable')) }));
 		expect(gate(harness)).toBe('checking');
 	});
 
@@ -371,13 +378,13 @@ describe('the photo step', () => {
 		expect(selectPreview(harness.store.getState())).toBe('open');
 	});
 
-	it('a camera that does not open is reported and stored', async () => {
+	it('a camera that does not open dispatches its failure and is stored', async () => {
 		vi.mocked(openCamera).mockRejectedValue(new Error('NotReadableError'));
 		const harness = on('cameraPermission', { cameraPermission: { gate: 'satisfied' } });
 
 		await send(harness, flowNext({ flowId }));
 
-		expect(reportError).toHaveBeenCalledWith('capture/openCamera', new Error('NotReadableError'));
+		expect(harness.dispatched).toContainEqual(openCameraFailure({ failure: thrownFailure('capture/openCamera', new Error('NotReadableError')) }));
 		expect(selectPreview(harness.store.getState())).toBe('failed');
 	});
 
@@ -434,7 +441,7 @@ describe('the photo step', () => {
 		expect(closeCamera).toHaveBeenCalled();
 	});
 
-	it('a camera that fails after the user left the step is reported and stores nothing', async () => {
+	it('a camera that fails after the user left the step dispatches its failure and stores nothing', async () => {
 		const opened = deferred<void>();
 		vi.mocked(openCamera).mockReturnValue(opened.promise);
 		const harness = on('cameraPermission', { cameraPermission: { gate: 'satisfied' } });
@@ -444,7 +451,7 @@ describe('the photo step', () => {
 		opened.reject(new Error('NotReadableError'));
 		await settle();
 
-		expect(reportError).toHaveBeenCalledWith('capture/openCamera', new Error('NotReadableError'));
+		expect(harness.dispatched).toContainEqual(openCameraFailure({ failure: thrownFailure('capture/openCamera', new Error('NotReadableError')) }));
 		expect(selectPreview(harness.store.getState())).toBe('opening');
 	});
 
@@ -458,13 +465,13 @@ describe('the photo step', () => {
 		expect(flow(harness).currentStep).toBe('confirm');
 	});
 
-	it('a photo that fails is reported and stored, and the journey stays', async () => {
+	it('a photo that fails dispatches its failure and is stored, and the journey stays', async () => {
 		vi.mocked(takePhoto).mockRejectedValue(new Error('network'));
 		const harness = on('photo');
 
 		await send(harness, photoTakeRequested());
 
-		expect(reportError).toHaveBeenCalledWith('capture/takePhoto', new Error('network'));
+		expect(harness.dispatched).toContainEqual(takePhotoFailure({ failure: thrownFailure('capture/takePhoto', new Error('network')) }));
 		expect(selectPhotoFailed(harness.store.getState())).toBe(true);
 		expect(flow(harness).currentStep).toBe('photo');
 	});
@@ -553,12 +560,12 @@ describe('the confirm step: work that starts with no tap', () => {
 		expect(flow(harness).status).toBe('completed');
 	});
 
-	it('a check with no answer is reported and stored, and its id stays: the next arrival reads the same check', async () => {
+	it('a check with no answer dispatches its failure and is stored, and its id stays: the next arrival reads the same check', async () => {
 		vi.mocked(photoCheckFinished).mockRejectedValueOnce(new Error('network'));
 		const harness = onConfirm();
 
 		await arrive(harness);
-		expect(reportError).toHaveBeenCalledWith('capture/photoCheck', new Error('network'));
+		expect(harness.dispatched).toContainEqual(photoCheckFailure({ failure: thrownFailure('capture/photoCheck', new Error('network')) }));
 		expect(selectPhotoCheckFailed(harness.store.getState())).toBe(true);
 		await arrive(harness);
 

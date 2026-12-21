@@ -45,7 +45,8 @@ All other files of the scaffold stay as they are.
 
 - **`src/store/types.ts`** has `Listener`, the form of each entry of a `<feature>.listener.ts`. It is a union of two forms: `actionCreator` or `matcher`. An entry with no trigger, or with two, is a type error. An entry for more than one action uses `matcher: isAnyOf(a, b)`. The effect gets `UnknownAction`, so an effect that reads a payload first narrows with `.match` of the action creator, and does not cast.
 - **`ListenerExtra`** carries the router to each listener. The router is a live object, so it is not in the state: `state.router` holds only the last location.
-- **`src/store/listener.ts`** registers each entry on a new listener middleware. `registerListener` narrows the union and gives each form to its overload of RTK with no cast. The test harness calls the same function, so a test registers a listener as the app does.
+- **`src/store/listener.ts`** has `makeListenerMiddleware(extra, entries)`: a new listener middleware with each entry on it, and with `onError: reportUncaught`. It narrows the union of each entry and gives each form to its overload of RTK with no cast. The test harness calls the same function, so a test registers a listener as the app does, and a throw that no listener holds is reported in a test too.
+- **`src/store/failure.ts`** has the form of a failure: `Failure`, `FailurePayload`, `FAILURE_KINDS`, `thrownFailure(where, error)` and `isFailureAction`. A listener puts a failure in the payload of each failure action. A failure is data with no class, so the state and the actions stay serializable.
 - **`src/store/store.ts`** has the reducer map and `makeStore(router)`. No module holds a store: a store that a module makes exists at import time, also in a test. `makeStore` takes no first state: a saved state comes back through an action.
 - **`src/store/app/`** has two actions. `main.tsx` dispatches `appStarted` one time: a listener that works for the whole run of the app, such as a clock, starts on it. The app listener dispatches `appLoaded` one time, on the first `setLocation`: the first screen is then on the display.
 - **`src/store/router/`** holds the last location that `setLocation` gave.
@@ -63,8 +64,8 @@ All other files of the scaffold stay as they are.
 
 The app reports from its first commit, with no vendor package. The terms are in the `GLOSSARY.md` of this package.
 
-- **`src/lib/modules/monitoring/`** is the error-reporting seam: `reportError` and `setMonitoringContext`. The Console driver prints a report in development and sends it nowhere. A driver that throws stops in the seam: a report does not change what the user sees.
-- **`src/shared/api/monitoring.ts`** is the one file that a listener imports the two calls from. A component does not report.
+- **`src/lib/modules/monitoring/`** is the error-reporting seam: `reportError`, `reportFailure`, `reportUnexpected` and `setMonitoringContext`. The Console driver prints a report in development and sends it nowhere. A driver that throws stops in the seam: a report does not change what the user sees.
+- **`src/shared/api/monitoring.ts`** is the one file that the monitoring branch and `listener.ts` import the four calls from. A feature does not report: its listener dispatches a failure action.
 - **`src/store/monitoring/monitoring.listener.ts`** sets the monitoring context: each later report says where the user was.
 
 | Tag | Set by | When |
@@ -72,3 +73,14 @@ The app reports from its first commit, with no vendor package. The terms are in 
 | `route` | `monitoring.listener.ts`, on `setLocation` | from the first commit |
 | `flow`, `step` | `monitoring.flows.listener.ts`, shipped with the flow engine | when the app adds the flow engine |
 | `release` | the vendor driver, which gives the release of the build to its SDK | each report of a vendor driver; the Console driver has none |
+
+### Reports of handled failures
+
+The operator turns them on. `ripe-init` asks; an app that exists adds them when the operator asks. Each failure action is dispatched either way, so to turn them on changes no feature.
+
+1. Copy `files-handled-failures/` of this skill to `src/`, with the same relative paths.
+2. In `src/store/listener.ts`, import `listener as monitoringFailuresListener` from `./monitoring/monitoring.failures.listener`, and add it to the array after `monitoringListener`.
+3. In `src/store/monitoring/expected.ts`, list each reason that the app plans for, under its call site. A reason under `'*'` is expected at each call site.
+
+- **`monitoring.failures.listener.ts`** matches each failure action by its payload. It does not report an expected outcome. It reports an unexpected state at the warning level, and each other failure grouped by its call site and its reason.
+- **`expected.ts`** is the data of the app. To stop the report of a failure that is noise, add its reason here. Do not change the listener.

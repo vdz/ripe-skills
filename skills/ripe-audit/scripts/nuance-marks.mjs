@@ -8,7 +8,7 @@
 // delay, pause); a history move.
 // A mark: a comment line `// NUANCED: <reason>` in the comment lines immediately before the construct.
 //
-// Not searched: tests, the locale files, the files that a skill ships in `files/` and `files-local-persistence/` (a builder copies
+// Not searched: tests, the locale files, the files that a skill ships in `files/`, `files-local-persistence/` and `files-handled-failures/` (a builder copies
 // them with no change: the list SHIPPED) and the two files that `ripe-init` writes with a nuanced construct.
 //
 // The script reads no other file of the skills, so `ripe-init` copies it into `scripts/` of a project.
@@ -87,7 +87,7 @@ function walk(dir) {
 }
 
 /** The folders of a skill that hold shipped files: the files of each app, and the files of local persistence. */
-const SHIPPED_DIRS = ['files', 'files-local-persistence'];
+const SHIPPED_DIRS = ['files', 'files-local-persistence', 'files-handled-failures'];
 const isSource = (path) => /\.tsx?$/.test(path) && !/(^|\/)__tests__\/|\.test\.tsx?$/.test(path);
 
 /** The differences between SHIPPED and the folders of the skills. A copy of this script in a project has no folders, so it has no differences. */

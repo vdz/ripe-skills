@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { reportError, setMonitoringContext } from '..';
+import { reportError, reportFailure, reportUnexpected, setMonitoringContext } from '..';
 
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
@@ -14,7 +14,7 @@ describe('reports in development', () => {
 
 		expect(warn).toHaveBeenCalledWith(
 			'[monitoring] error at products/fetchProducts: boom',
-			expect.objectContaining({ error: boom, details: { attempt: 2 } }),
+			expect.objectContaining({ level: 'error', error: boom, details: { attempt: 2 } }),
 		);
 	});
 
@@ -22,6 +22,21 @@ describe('reports in development', () => {
 		reportError('session/boot', 'no session');
 
 		expect(warn).toHaveBeenCalledWith('[monitoring] error at session/boot: no session', expect.objectContaining({ error: 'no session' }));
+	});
+
+	it('warns a failure with where, reason and details, grouped by where and reason', () => {
+		reportFailure('products/fetchProducts', 'timeout', { attempt: 2 });
+
+		expect(warn).toHaveBeenCalledWith(
+			'[monitoring] failure at products/fetchProducts: timeout',
+			expect.objectContaining({ level: 'error', group: ['products/fetchProducts', 'timeout'], details: { attempt: 2 } }),
+		);
+	});
+
+	it('sends an unexpected state at warning level', () => {
+		reportUnexpected('flows/checkout', 'step with no screen');
+
+		expect(warn).toHaveBeenCalledWith('[monitoring] unexpected at flows/checkout: step with no screen', expect.objectContaining({ level: 'warning' }));
 	});
 
 	it('carries the monitoring context on later reports', () => {
@@ -36,10 +51,13 @@ describe('reports in development', () => {
 	});
 
 	it('never throws into its caller', () => {
-		warn.mockImplementationOnce(() => {
+		warn.mockImplementation(() => {
 			throw new Error('console gone');
 		});
 
 		expect(() => reportError('products/fetchProducts', new Error('timeout'))).not.toThrow();
+		expect(() => reportFailure('products/fetchProducts', 'timeout')).not.toThrow();
+		expect(() => reportUnexpected('flows/checkout', 'step with no screen')).not.toThrow();
+		warn.mockImplementation(() => undefined);
 	});
 });

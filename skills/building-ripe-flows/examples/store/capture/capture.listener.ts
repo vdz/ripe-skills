@@ -1,5 +1,4 @@
 import { isAnyOf } from '@reduxjs/toolkit';
-import { reportError } from '@/shared/api/monitoring';
 import { flowBack, flowCancel, flowDone, flowGoto, flowNext, flowSetCurrent, flowStart, setStepData } from '@/store/flows/flows.actions';
 import { nextStep } from '@/store/flows/flows.helpers';
 import { selectFlow, selectFlowEntity } from '@/store/flows/flows.selectors';
@@ -7,6 +6,7 @@ import { stepBehind } from '@/store/journey/address';
 import { checkGate } from '@/store/journey/gate';
 import type { Gate } from '@/store/journey/gate';
 import { arrivedOn, isMine, mayReturnTo, onStep } from '@/store/journey/guards';
+import { thrownFailure } from '@/store/failure';
 import type { Listener } from '@/store/types';
 import { closeCamera } from './api/closeCamera';
 import { openCamera } from './api/openCamera';
@@ -17,7 +17,15 @@ import { startPhotoCheck } from './api/startPhotoCheck';
 import { takePhoto } from './api/takePhoto';
 import { unwatchCameraPermission } from './api/unwatchCameraPermission';
 import { watchCameraPermission } from './api/watchCameraPermission';
-import { cameraPermissionChanged, cameraPermissionRecheckRequested, photoTakeRequested, previewRetryRequested } from './capture.actions';
+import {
+	cameraPermissionChanged,
+	cameraPermissionRecheckRequested,
+	openCameraFailure,
+	photoCheckFailure,
+	photoTakeRequested,
+	previewRetryRequested,
+	takePhotoFailure,
+} from './capture.actions';
 import { selectCameraGate, selectPhotoAccepted, selectPhotoCheckId, selectPhotoId, selectPhotoTaking } from './capture.selectors';
 import { CAPTURE_FLOW_ID as FLOW_ID, STEP } from './types';
 
@@ -93,7 +101,7 @@ export const listener: Listener[] = [
 				if (!onStep(api, FLOW_ID, STEP.photo)) return;
 				api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.photo, patch: { preview: 'open' } }));
 			} catch (error) {
-				reportError('capture/openCamera', error);
+				api.dispatch(openCameraFailure({ failure: thrownFailure('capture/openCamera', error) }));
 				if (onStep(api, FLOW_ID, STEP.photo)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.photo, patch: { preview: 'failed' } }));
 			}
 		},
@@ -121,7 +129,7 @@ export const listener: Listener[] = [
 				if (!onStep(api, FLOW_ID, STEP.confirm)) return;
 				api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.confirm, patch: { accepted } }));
 			} catch (error) {
-				reportError('capture/photoCheck', error);
+				api.dispatch(photoCheckFailure({ failure: thrownFailure('capture/photoCheck', error) }));
 				if (onStep(api, FLOW_ID, STEP.confirm)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.confirm, patch: { failed: true } }));
 			}
 		},
@@ -167,7 +175,7 @@ export const listener: Listener[] = [
 				api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.photo, patch: { taking: false, photoId } }));
 				api.dispatch(flowNext({ flowId: FLOW_ID }));
 			} catch (error) {
-				reportError('capture/takePhoto', error);
+				api.dispatch(takePhotoFailure({ failure: thrownFailure('capture/takePhoto', error) }));
 				if (onStep(api, FLOW_ID, STEP.photo)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.photo, patch: { taking: false, failed: true } }));
 			}
 		},

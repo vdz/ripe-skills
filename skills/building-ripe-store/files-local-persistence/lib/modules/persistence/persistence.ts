@@ -1,4 +1,5 @@
-import { reportError } from '@/shared/api/monitoring';
+import { thrownFailure } from '@/store/failure';
+import { stateSaveFailure } from '@/store/snapshot/snapshot.actions';
 import type { StateRestorePayload } from '@/store/snapshot/types';
 import { SNAPSHOT_KEY } from './types';
 import type { PersistedStore, PersistenceOptions, SavedSnapshot } from './types';
@@ -9,8 +10,9 @@ let connected: PersistedStore | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /** The snapshot that this build saved, as the payload of `stateRestore`. Nothing saved, or a snapshot of a different build: an empty state.
- *  It does not throw. The boot file calls it, and no listener is round that call, so the `try` is here:
- *  a read that the browser refuses, or a value that does not parse, is reported, and the answer is an empty state. */
+ *  It does not throw. The boot file calls it before the store exists, and no listener is round that call, so the `try` is here:
+ *  a read that the browser refuses, or a value that does not parse, gives an empty state with the failure in it.
+ *  The boot file dispatches the answer as `stateRestore`, so the failure reaches the monitoring listener once the store exists. */
 export function readSnapshot(): StateRestorePayload {
 	try {
 		const text = localStorage.getItem(SNAPSHOT_KEY);
@@ -19,8 +21,7 @@ export function readSnapshot(): StateRestorePayload {
 		if (!isSavedSnapshot(saved) || saved.buildId !== __BUILD_ID__) return NOTHING;
 		return { state: saved.state, savedAt: saved.savedAt };
 	} catch (error) {
-		reportError('persistence/readSnapshot', error);
-		return NOTHING;
+		return { ...NOTHING, failure: thrownFailure('persistence/readSnapshot', error) };
 	}
 }
 
@@ -50,14 +51,14 @@ function onVisibilityChange(): void {
 
 /** Saves the whole state over the snapshot saved before, with the build and the time of the save.
  *  It does not throw. No listener is round this call, so the `try` is here:
- *  a write that the browser refuses, such as a full storage, is reported, and the app goes on. */
+ *  a write that the browser refuses, such as a full storage, is dispatched as a failure, and the app goes on. */
 function save(): void {
 	if (connected === null) return;
 	try {
 		const snapshot: SavedSnapshot = { buildId: __BUILD_ID__, savedAt: Date.now(), state: connected.getState() };
 		localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
 	} catch (error) {
-		reportError('persistence/save', error);
+		connected.dispatch(stateSaveFailure({ failure: thrownFailure('persistence/save', error) }));
 	}
 }
 

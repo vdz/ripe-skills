@@ -145,7 +145,7 @@ Fifteen skills that teach Claude Code the complete Ripe architecture, test it, a
 | **`building-ripe-routing`** | Routes as feature affordances, React Router + `setLocation` bridge, preemptive hydration via listeners, idempotency in route listeners (entry + exit) |
 | **`building-ripe-flows`** | Sequential user journeys on the flow engine: steps, the brain listener that decides transitions, gates, sub-flows, step URLs, renovating a config-driven wizard |
 | **`building-ripe-tests`** | One rule and one shipped test for each kind of test: reducer, listener via `makeTestHarness` (including a report), selector, a request in flight, a live feed, the clock, a plain component (stops at the dispatch) and a journey (one walk with the real listeners). `fireEvent` and `getByTestId`; mocks only `api/` files and monitoring |
-| **`ripe-audit`** | Sweep a Ripe codebase for maintenance quality. Produces an interactive HTML report at `<project>/docs/audits/` with H/M/L-graded findings the reviewer can comment on. Flags a listener that swallows a failure (`STORE-M-FAILURE-UNREPORTED`). |
+| **`ripe-audit`** | Sweep a Ripe codebase for maintenance quality. Produces an interactive HTML report at `<project>/docs/audits/` with H/M/L-graded findings the reviewer can comment on. Flags a listener that swallows a failure (`STORE-M-FAILURE-LOST`). |
 | **`ripe-overview`** | Reads the project and writes about it. A magazine-column-style HTML at `<project>/docs/overview/` with current state, history, a simplicity score, and leverage picks. Auto dark/light mode by local hour. |
 | **`ripe-next-*`** (7) | The Ripe Method on Next.js 16.4+ App Router: `ripe-next-init`, `-components`, `-routing`, `-data` (Server Components, Server Actions, Cache Components), `-client-state`, `-flows`, `-tests` |
 
@@ -242,25 +242,27 @@ ripe-next-tests/
 
 ## Error Reporting
 
-A failure the user can recover from still has to reach an engineer. Ripe apps report through a vendor-neutral **error-reporting seam**, `src/lib/modules/monitoring`, which `ripe-init` scaffolds in every new app. It has two calls:
+A failure the user can recover from still has to reach an engineer. Ripe apps report through a vendor-neutral **error-reporting seam**, `src/lib/modules/monitoring`, which `ripe-init` scaffolds in every new app. It has four calls, and only the monitoring branch and `src/store/listener.ts` call them:
 
 | Call | When |
 |---|---|
-| `reportError(where, error, details?)` | A listener caught a thrown exception |
+| `reportError(where, error, details?)` | A throw that no listener caught; `onError` of the listener middleware calls it, with the stack |
+| `reportFailure(where, reason, details?)` | A failure action that is not an expected outcome |
+| `reportUnexpected(where, message, details?)` | A failure action of the kind `unexpected`, at the warning level |
 | `setMonitoringContext(tags)` | Tags every later report with route, flow, step, release. The scaffolded `store/monitoring` listener sets the route on every `setLocation` |
 
 A new app starts with the **Console driver**: it prints reports during development and sends them nowhere. A vendor driver replaces one line, `src/lib/modules/monitoring/driver.ts`, and no call site changes. ripe-skills ships no vendor driver.
 
-The reporting rules live in `building-ripe-store` → *Reporting failures*:
+The rules live in `building-ripe-store` → `listeners.md`:
 
-1. **Report, then dispatch the failure action.** The report never changes what the user sees; the failure action does.
-2. **An answer is not an error.** An api function that answers `{ ok: false, reason }` gives an **expected outcome** (cancelled, not eligible, a name that is taken). It is not reported, and its dispatch line carries `// expected: <reason>`. A failed call that no contract names is a throw, and the `catch` reports it.
-3. **Only through the shared api front.** A listener imports the two calls from `src/shared/api/monitoring.ts`, and its tests mock that file like any other api.
-4. **Components never report.**
+1. **A call site dispatches, it does not report.** Each `catch` dispatches the failure action of its request with `failure: thrownFailure('<feature>/<function>', error)`. An `{ ok: false, reason }` answer becomes a failure action with that reason. A failure action needs no reducer case.
+2. **The monitoring branch decides.** `monitoring.failures.listener.ts` matches every failure action by its payload and reports it, except the reasons that `expected.ts` lists for that call site. It is the operator's choice: `ripe-init` asks, and turning it on later touches no feature.
+3. **A throw no listener catches is still reported**, by `onError` of the listener middleware.
+4. **Only through the shared api front.** `src/shared/api/monitoring.ts` is the one import of the four calls. Components and features never report.
 
-`building-ripe-tests` adds the matching pattern (one test that asserts the failure was reported, one that asserts an expected outcome was not), and `ripe-audit` adds **`STORE-M-FAILURE-UNREPORTED`**: one `rg` search over `src/store` that flags every `catch` or `*Failure` / `*Failed` dispatch without a report call or an `// expected:` marker.
+`building-ripe-tests` adds the matching pattern (each failure test asserts the failure action with the exact error; no feature test mocks monitoring), and `ripe-audit` adds **`STORE-M-FAILURE-LOST`**: a `catch` that dispatches no failure action, or a call site that reports itself.
 
-The vocabulary (report, error, failure, expected outcome, call site, monitoring driver) is defined in the repo's [`GLOSSARY.md`](GLOSSARY.md), and the design decision is [ADR 0001](docs/adr/0001-error-reporting-seam-and-drivers.md).
+The vocabulary (report, error, failure, failure action, expected outcome, call site, monitoring listener) is defined in the repo's [`GLOSSARY.md`](GLOSSARY.md). The design decisions are [ADR 0001](docs/adr/0001-error-reporting-seam-and-drivers.md) (the seam and its drivers) and [ADR 0002](docs/adr/0002-one-monitoring-listener-reports-handled-failures.md) (one monitoring listener reports handled failures).
 
 ---
 

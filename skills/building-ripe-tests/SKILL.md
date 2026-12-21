@@ -19,7 +19,7 @@ The skill has three kinds of content.
 
 Where the guides say nothing, the choice is the builder's.
 
-The shipped code needs a project that `ripe-init` made: the `reducer` map in `src/store/store.ts`, `registerListener` in `src/store/listener.ts`, the `Listener` and `ListenerExtra` types, and the `AppRouter` type.
+The shipped code needs a project that `ripe-init` made: the `reducer` map in `src/store/store.ts`, `makeListenerMiddleware` in `src/store/listener.ts`, the `Listener` and `ListenerExtra` types, and the `AppRouter` type.
 
 ## The whys
 
@@ -77,7 +77,7 @@ Each kind of test has a shipped test. The paths start at the skill that holds th
 
 ## The other Ripe skills
 
-- `ripe-init` — makes the project: `store.ts`, `registerListener`, the `router` branch, the monitoring module, and the copy of `makeTestHarness`.
+- `ripe-init` — makes the project: `store.ts`, `makeListenerMiddleware`, the `router` branch, the monitoring module, and the copy of `makeTestHarness`.
 - `building-ripe-store` — says which tests a branch has, ships `settle.ts`, and holds the shipped tests of a branch.
 - `building-ripe-flows` — says which tests a journey has, ships `flowsWith.ts` and `journeyHarness.ts`, and holds the shipped tests of a journey and its components.
 - `building-ripe-components` — the `data-testid` and the `data-*` attributes that a component test reads.

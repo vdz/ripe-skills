@@ -12,7 +12,6 @@ import { updateInstallRequested } from '../troubleshoot.actions';
 import { listener as brain } from '../troubleshoot.listener';
 import { TROUBLESHOOT_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/checkConnectivity', () => ({ checkConnectivity: vi.fn() }));
 vi.mock('../api/installFinished', () => ({ installFinished: vi.fn() }));
 vi.mock('../api/startInstall', () => ({ startInstall: vi.fn() }));

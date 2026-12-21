@@ -1,3 +1,5 @@
+import { THROWN } from '@/store/failure';
+import type { FailurePayload } from '@/store/failure';
 import type { LoadingState } from '@/store/types';
 
 /** A device of the user, in the terms of the app. */
@@ -11,8 +13,8 @@ export interface Device {
 export const RENAME_FAILURE = {
 	/** The server answered: another device has this name. */
 	nameTaken: 'nameTaken',
-	/** The call failed. */
-	failed: 'failed',
+	/** The call failed: the reason of a caught exception. */
+	failed: THROWN,
 } as const;
 
 export type RenameFailure = (typeof RENAME_FAILURE)[keyof typeof RENAME_FAILURE];
@@ -158,9 +160,10 @@ export interface RenameDeviceSuccessPayload {
 	device: Device;
 }
 
-export interface RenameDeviceFailurePayload {
+/** The failure carries the reason that the screen shows: `nameTaken`, or `thrown` for a call that failed. */
+export interface RenameDeviceFailurePayload extends FailurePayload<RenameFailure> {
 	id: string;
-	reason: RenameFailure;
 	/** The device as it was before the rename, to put back. Null when there is nothing to put back. */
 	restore: Device | null;
 }
+

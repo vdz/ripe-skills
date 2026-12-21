@@ -1,13 +1,13 @@
 import { isAnyOf } from '@reduxjs/toolkit';
 import { toggleTarget } from '@/lib/utils/cleanup/toggleTarget';
-import { reportError } from '@/shared/api/monitoring';
+import { thrownFailure } from '@/store/failure';
 import { flowBack, flowDone, flowGoto, flowNext, flowSetCurrent, flowStart, setStepData } from '@/store/flows/flows.actions';
 import { nextStep, prevStep } from '@/store/flows/flows.helpers';
 import { selectFlow } from '@/store/flows/flows.selectors';
 import { arrivedOn, isMine, onStep } from '@/store/journey/guards';
 import type { Listener } from '@/store/types';
 import { cleanStorage } from './api/cleanStorage';
-import { selectTargetToggleRequested } from './cleanup.actions';
+import { cleanStorageFailure, selectTargetToggleRequested } from './cleanup.actions';
 import { selectCleanupTargets } from './cleanup.selectors';
 import { CLEANUP_FLOW_ID as FLOW_ID, STEP } from './types';
 
@@ -60,7 +60,7 @@ export const listener: Listener[] = [
 				api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.cleaning, patch: { freedGB } }));
 				api.dispatch(flowNext({ flowId: FLOW_ID }));
 			} catch (error) {
-				reportError('cleanup/cleanStorage', error);
+				api.dispatch(cleanStorageFailure({ failure: thrownFailure('cleanup/cleanStorage', error) }));
 				if (onStep(api, FLOW_ID, STEP.cleaning)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.cleaning, patch: { failed: true } }));
 			}
 		},

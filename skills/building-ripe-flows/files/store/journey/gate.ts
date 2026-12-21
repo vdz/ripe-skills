@@ -1,6 +1,6 @@
-import { reportError } from '@/shared/api/monitoring';
 import type { RootState } from '@/store';
-import { flowNext, setStepData } from '@/store/flows/flows.actions';
+import { thrownFailure } from '@/store/failure';
+import { flowGateFailure, flowNext, setStepData } from '@/store/flows/flows.actions';
 import { selectStepData } from '@/store/flows/flows.selectors';
 import type { ListenerEffect } from '@/store/types';
 import { onStep } from './guards';
@@ -31,7 +31,7 @@ export function selectGateStatus(state: RootState, flowId: string, step: string)
 
 /** The entry effect of a gate step. Call it from the journey's entry listener, after `isMine`.
  *  It probes, asks one time in a run, stores where the gate stands, and asks the brain to move on when the gate is satisfied.
- *  A question that fails is reported, and the gate is blocked.
+ *  A question that fails dispatches `flowGateFailure`, and the gate is blocked.
  *  A gate that is not satisfied holds the journey: the brain refuses `flowNext` on the gate step until it is. */
 export async function checkGate(api: ListenerApi, gate: Gate): Promise<void> {
 	const { flowId, step, probe, request } = gate;
@@ -51,7 +51,7 @@ export async function checkGate(api: ListenerApi, gate: Gate): Promise<void> {
 			api.dispatch(setStepData({ flowId, step, patch: { requested: true } }));
 		}
 	} catch (error) {
-		reportError(`${flowId}/${step}`, error);
+		api.dispatch(flowGateFailure({ flowId, step, failure: thrownFailure(`${flowId}/${step}`, error) }));
 		if (!onStep(api, flowId, step)) return;
 	}
 	api.dispatch(setStepData({ flowId, step, patch: { gate: satisfied ? 'satisfied' : 'blocked' } }));

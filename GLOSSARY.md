@@ -9,23 +9,35 @@ Telling the monitoring backend that something went wrong which an engineer shoul
 _Avoid_: log, track, capture
 
 **Error**:
-A thrown exception that the app caught and recovered from. Always reported. A call of an api function that fails is an error: the function throws.
+A thrown exception. One that a listener catches becomes a failure action with the reason `thrown`. One that no listener catches reaches `onError` of the listener middleware, which reports it with its stack. Always reported.
 _Avoid_: exception (when it was handled), crash
 
 **Failure**:
-An answer of `{ ok: false, reason }` that the contract of an api function names. The call site plans for each reason, so a failure is an expected outcome and is not reported. A failed call that no contract names is an error: the function throws.
+An answer of `{ ok: false, reason }` from an api function, or an exception that a listener caught. Reported, unless `expected.ts` of the monitoring branch lists that reason for that call site.
 _Avoid_: error result, rejection
 
+**Failure action**:
+The action that a call site dispatches when it meets a failure or an unexpected state. Its payload carries one `failure`, which says where (`<feature>/<function>`), why (a fixed reason), and if it is a failure or an unexpected state. Its reducer case, if it has one, changes what the user sees. The monitoring branch decides if it is reported.
+_Avoid_: error action, error event
+
+**Unexpected state**:
+A state that the journey must make impossible. Dispatched as a failure action of the kind `unexpected`, and reported at the warning level.
+_Avoid_: assertion, invariant violation
+
 **Expected outcome**:
-A result the journey plans for, such as the user cancelling, a device being ineligible or a form failing validation. Never reported. It belongs to product analytics.
+A result that the journey plans for, such as the user cancelling, a device that is not eligible or a form that fails validation. Never reported: `expected.ts` lists it by call site and reason. It belongs to product analytics.
 _Avoid_: soft error, benign failure
 
 **Error-reporting seam**:
-The one vendor-neutral way an app reports: two calls, to report an error and to set the monitoring context. Everything behind it is the monitoring driver.
+The one vendor-neutral way an app reports: four calls, to report an error, a failure or an unexpected state, and to set the monitoring context. Everything behind it is the monitoring driver.
 _Avoid_: monitoring SDK, logger, error service
 
 **Call site**:
-App code that calls the error-reporting seam; in a Ripe app, a listener. It reports each error that it catches.
+The listener that meets a failure: it catches the exception or reads the `{ ok: false, reason }` of the api function. It dispatches a failure action and never calls the error-reporting seam. An api function is not a call site: it answers, and the listener that called it is the call site.
+
+**Monitoring listener**:
+A listener of `src/store/monitoring/`, the one branch that calls the error-reporting seam. `monitoring.listener.ts` sets the monitoring context. `monitoring.failures.listener.ts`, when the operator turns it on, matches each failure action and reports it. Which failures are expected outcomes is decided there and nowhere else, by call site and reason.
+_Avoid_: error listener, sink, reporter
 
 **Monitoring context**:
 The tags carried by every later report: route, flow, step, release.

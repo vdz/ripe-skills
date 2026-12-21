@@ -3,15 +3,15 @@ import { flowsWith } from '@/store/__tests__/flowsWith';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import type { TestHarness } from '@/store/__tests__/makeTestHarness';
 import { settle } from '@/store/__tests__/settle';
-import { reportError } from '@/shared/api/monitoring';
+import { thrownFailure } from '@/store/failure';
 import { flowBack, flowNext, flowStart, setStepData } from '@/store/flows/flows.actions';
 import { flowsReducer } from '@/store/flows/flows.reducer';
 import { cleanStorage } from '../api/cleanStorage';
+import { cleanStorageFailure } from '../cleanup.actions';
 import { listener } from '../cleanup.listener';
 import { selectCleanupFailed, selectCleanupFreedGB, selectCleanupTargets } from '../cleanup.selectors';
 import { CLEANUP_FLOW_ID as flowId, STEP } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/cleanStorage', () => ({ cleanStorage: vi.fn() }));
 
 const flow = (harness: TestHarness) => harness.store.getState().flows.byId[flowId];
@@ -61,12 +61,12 @@ describe('a linear journey', () => {
 		expect(flow(harness).status).toBe('completed');
 	});
 
-	it('a cleanup that fails is reported and stored as failed, and Back returns to the choice', async () => {
+	it('a cleanup that fails dispatches its failure and is stored as failed, and Back returns to the choice', async () => {
 		vi.mocked(cleanStorage).mockRejectedValue(new Error('http 500'));
 		const harness = await chosen(['cache']);
 
 		await send(harness, flowNext({ flowId }));
-		expect(reportError).toHaveBeenCalledWith('cleanup/cleanStorage', new Error('http 500'));
+		expect(harness.dispatched).toContainEqual(cleanStorageFailure({ failure: thrownFailure('cleanup/cleanStorage', new Error('http 500')) }));
 		expect(selectCleanupFailed(harness.store.getState())).toBe(true);
 		expect(flow(harness).currentStep).toBe('cleaning');
 		await send(harness, flowBack({ flowId }));

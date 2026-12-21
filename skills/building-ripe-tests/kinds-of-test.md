@@ -68,8 +68,8 @@ Each kind has one rule. Where a different skill holds the rule, the rule here is
 ### A live feed test calls the callback that the listener gave to the mock
 
 **Why:** a feed sends events at a time that the app does not choose. The test must send each event itself.
-**Rule:** the rule of the listener is in [building-ripe-store → listeners.md](../building-ripe-store/listeners.md#each-event-of-a-live-feed-comes-into-the-store-as-an-action). The test reads the callbacks from `vi.mocked(<watch function>).mock.calls[0]`, calls the event callback with an event, waits with `settle()`, and asserts the state. A message that is not an event goes to the error callback, and the test asserts the report.
-**Check:** `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — "the feed opens when the user arrives on the list page, and each event comes into the store" and "a message that is not an event is reported".
+**Rule:** the rule of the listener is in [building-ripe-store → listeners.md](../building-ripe-store/listeners.md#each-event-of-a-live-feed-comes-into-the-store-as-an-action). The test reads the callbacks from `vi.mocked(<watch function>).mock.calls[0]`, calls the event callback with an event, waits with `settle()`, and asserts the state. A message that is not an event goes to the error callback, and the test asserts the failure action.
+**Check:** `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — "the feed opens when the user arrives on the list page, and each event comes into the store" and "a message that is not an event dispatches a failure".
 **Code:** `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — the group "a live feed".
 
 ### Only the test of the clock has fake timers

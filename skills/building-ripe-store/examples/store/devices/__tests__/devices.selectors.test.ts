@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
+import { FAILURE_KINDS, thrownFailure } from '@/store/failure';
 import { clockTicked } from '@/store/clock/clock.actions';
 import {
 	deviceSeen,
@@ -84,14 +85,14 @@ describe('selectSelectedRenameFailure', () => {
 	it('is the reason of the last failed rename of the device that the address names', () => {
 		const { store } = makeTestHarness();
 		store.dispatch(deviceSelected({ id: 'd1' }));
-		store.dispatch(renameDeviceFailure({ id: 'd1', reason: 'nameTaken', restore: null }));
+		store.dispatch(renameDeviceFailure({ id: 'd1', failure: { kind: FAILURE_KINDS.failure, where: 'devices/renameDevice', reason: 'nameTaken' }, restore: null }));
 		expect(selectSelectedRenameFailure(store.getState())).toBe('nameTaken');
 	});
 
 	it('is null for the failed rename of another device', () => {
 		const { store } = makeTestHarness();
 		store.dispatch(deviceSelected({ id: 'd1' }));
-		store.dispatch(renameDeviceFailure({ id: 'd2', reason: 'failed', restore: null }));
+		store.dispatch(renameDeviceFailure({ id: 'd2', failure: thrownFailure('devices/renameDevice', new Error('http 500')), restore: null }));
 		expect(selectSelectedRenameFailure(store.getState())).toBeNull();
 	});
 
@@ -112,7 +113,7 @@ describe('selectDevicesScreen', () => {
 
 	it('is failed when the list did not come', () => {
 		const { store } = makeTestHarness();
-		store.dispatch(fetchDevicesFailure());
+		store.dispatch(fetchDevicesFailure({ failure: thrownFailure('devices/fetchDevices', new Error('http 500')) }));
 		expect(selectDevicesScreen(store.getState())).toBe('failed');
 	});
 

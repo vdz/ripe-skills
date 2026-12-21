@@ -13,7 +13,6 @@ import { listener as address } from '../capture.address.listener';
 import { listener as brain } from '../capture.listener';
 import { CAPTURE_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/probeCameraPermission', () => ({ probeCameraPermission: vi.fn() }));
 vi.mock('../api/requestCameraPermission', () => ({ requestCameraPermission: vi.fn() }));
 vi.mock('../api/openCamera', () => ({ openCamera: vi.fn(() => Promise.resolve()) }));

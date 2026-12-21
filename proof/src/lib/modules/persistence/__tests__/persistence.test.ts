@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportError } from '@/shared/api/monitoring';
+import type { UnknownAction } from '@reduxjs/toolkit';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
+import { THROWN, thrownFailure } from '@/store/failure';
+import { stateSaveFailure } from '@/store/snapshot/snapshot.actions';
 import type { RootState } from '@/store/store';
 import { connectPersistence, disconnectPersistence, readSnapshot } from '..';
 import { SNAPSHOT_KEY } from '../types';
-
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 
 const NOTHING = { state: {}, savedAt: null };
 const put = (value: unknown) => localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(value));
@@ -17,14 +17,17 @@ const setVisibility = (value: DocumentVisibilityState) => {
 	document.dispatchEvent(new Event('visibilitychange'));
 };
 
-/** A store that a test can give a new state to. */
+/** A store that a test can give a new state to, and that keeps each action that the module dispatches. */
 function makeStore() {
 	let state: RootState = makeTestHarness().store.getState();
+	const dispatched: UnknownAction[] = [];
 	return {
 		getState: () => state,
 		setState: (next: RootState) => {
 			state = next;
 		},
+		dispatch: (action: UnknownAction) => dispatched.push(action),
+		dispatched,
 	};
 }
 
@@ -46,15 +49,13 @@ describe('readSnapshot', () => {
 		expect(readSnapshot()).toEqual({ state: { ui: { theme: 'dark' } }, savedAt: 1000 });
 	});
 
-	it('returns an empty state when nothing is saved, and reports nothing', () => {
-		expect(readSnapshot()).toEqual(NOTHING);
-		expect(reportError).not.toHaveBeenCalled();
+	it('returns an empty state with no failure when nothing is saved', () => {
+		expect(readSnapshot()).toStrictEqual(NOTHING);
 	});
 
-	it('returns an empty state for the snapshot of a different build, and reports nothing', () => {
+	it('returns an empty state with no failure for the snapshot of a different build', () => {
 		put({ buildId: 'a different build', savedAt: 1000, state: { ui: { theme: 'dark' } } });
-		expect(readSnapshot()).toEqual(NOTHING);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(readSnapshot()).toStrictEqual(NOTHING);
 	});
 
 	it('returns an empty state for a value that is not a snapshot', () => {
@@ -62,19 +63,17 @@ describe('readSnapshot', () => {
 		expect(readSnapshot()).toEqual(NOTHING);
 	});
 
-	it('reports a value that does not parse, and returns an empty state', () => {
+	it('returns an empty state with the failure in it for a value that does not parse', () => {
 		localStorage.setItem(SNAPSHOT_KEY, '{"buildId":');
-		expect(readSnapshot()).toEqual(NOTHING);
-		expect(reportError).toHaveBeenCalledWith('persistence/readSnapshot', expect.any(SyntaxError));
+		expect(readSnapshot()).toEqual({ ...NOTHING, failure: expect.objectContaining({ where: 'persistence/readSnapshot', reason: THROWN }) });
 	});
 
-	it('reports a read that the browser refuses, and returns an empty state', () => {
+	it('returns an empty state with the failure in it for a read that the browser refuses', () => {
 		const denied = new DOMException('denied', 'SecurityError');
 		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
 			throw denied;
 		});
-		expect(readSnapshot()).toEqual(NOTHING);
-		expect(reportError).toHaveBeenCalledWith('persistence/readSnapshot', denied);
+		expect(readSnapshot()).toEqual({ ...NOTHING, failure: thrownFailure('persistence/readSnapshot', denied) });
 	});
 });
 
@@ -118,14 +117,15 @@ describe('the save when the page goes out of view', () => {
 		expect(readSnapshot()).toEqual({ state: store.getState(), savedAt: 5000 });
 	});
 
-	it('reports a write that the browser refuses, and the app goes on', () => {
+	it('dispatches the failure of a write that the browser refuses, and the app goes on', () => {
 		const full = new DOMException('full', 'QuotaExceededError');
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw full;
 		});
-		connectPersistence(makeStore());
+		const store = makeStore();
+		connectPersistence(store);
 		expect(() => setVisibility('hidden')).not.toThrow();
-		expect(reportError).toHaveBeenCalledWith('persistence/save', full);
+		expect(store.dispatched).toEqual([stateSaveFailure({ failure: thrownFailure('persistence/save', full) })]);
 	});
 });
 

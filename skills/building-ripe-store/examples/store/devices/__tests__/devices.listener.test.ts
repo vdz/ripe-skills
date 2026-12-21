@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportError } from '@/shared/api/monitoring';
 import { loc, makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import type { TestHarness } from '@/store/__tests__/makeTestHarness';
 import { settle } from '@/store/__tests__/settle';
+import { FAILURE_KINDS, isFailureAction, thrownFailure } from '@/store/failure';
 import { setLocation } from '@/store/router/router.actions';
 import { stateRestore } from '@/store/snapshot/snapshot.actions';
 import { LOADING_STATES } from '@/store/types';
@@ -14,6 +14,7 @@ import { unwatchDevices } from '../api/unwatchDevices';
 import { watchDevices } from '../api/watchDevices';
 import {
 	addDevice,
+	addDeviceFailure,
 	addDeviceRequested,
 	deviceEventReceived,
 	deviceSeen,
@@ -22,10 +23,13 @@ import {
 	devicesInit,
 	fetchDevices,
 	fetchDevicesFailure,
+	fetchDevicesOutdatedFailure,
 	fetchDevicesSuccess,
 	modelFilterChanged,
 	renameDevice,
+	renameDeviceFailure,
 	searchChanged,
+	watchDevicesFailure,
 } from '../devices.actions';
 import { listener } from '../devices.listener';
 import { initialState } from '../devices.reducer';
@@ -43,7 +47,6 @@ import {
 import { DEVICE_EVENT, RENAME_FAILURE } from '../types';
 import type { Device, DeviceEvent, DevicesState, FetchDevicesSuccessPayload } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/addDevice', () => ({ addDevice: vi.fn() }));
 vi.mock('../api/fetchDevices', () => ({ fetchDevices: vi.fn() }));
 vi.mock('../api/renameDevice', () => ({ renameDevice: vi.fn() }));
@@ -68,6 +71,7 @@ const loaded: Partial<DevicesState> = { status: LOADING_STATES.loaded, ...listOf
 
 const state = (harness: TestHarness) => harness.store.getState();
 const count = (harness: TestHarness, type: string) => harness.dispatched.filter((action) => action.type === type).length;
+const failures = (harness: TestHarness) => harness.dispatched.filter(isFailureAction);
 
 /** A promise the test resolves or rejects by hand, for a call that is in flight while something else occurs. */
 function deferred<T>() {
@@ -104,7 +108,7 @@ describe('local persistence', () => {
 		harness.store.dispatch(stateRestore({ state: {}, savedAt: null }));
 		expect(count(harness, devicesInit.type)).toBe(0);
 		expect(state(harness).devices).toEqual(before);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(failures(harness)).toEqual([]);
 	});
 
 	it('the list page asks the server after a restore, and the answer goes in the place of the restored list', async () => {
@@ -273,17 +277,16 @@ describe('a list from the server', () => {
 		await settle();
 		expect(harness.dispatched.filter(fetchDevicesSuccess.match)).toHaveLength(1);
 		expect(selectDeviceIds(state(harness))).toEqual(['d1', 'd2']);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(failures(harness)).toEqual([]);
 	});
 
-	it('a call that throws is reported, and the list is marked as failed', async () => {
+	it('a call that throws dispatches its failure, and the list is marked as failed', async () => {
 		const harness = start();
-		const failure = new Error('fetchDevices: http 500');
-		vi.mocked(fetchDevicesApi).mockRejectedValue(failure);
+		const error = new Error('fetchDevices: http 500');
+		vi.mocked(fetchDevicesApi).mockRejectedValue(error);
 		harness.store.dispatch(fetchDevices());
 		await settle();
-		expect(reportError).toHaveBeenCalledWith('devices/fetchDevices', failure);
-		expect(harness.dispatched.filter(fetchDevicesFailure.match)).toHaveLength(1);
+		expect(harness.dispatched.filter(fetchDevicesFailure.match)).toEqual([fetchDevicesFailure({ failure: thrownFailure('devices/fetchDevices', error) })]);
 		expect(selectDevicesStatus(state(harness))).toBe(LOADING_STATES.error);
 	});
 
@@ -306,6 +309,28 @@ describe('a list from the server', () => {
 		expect(selectDeviceIds(state(harness))).toEqual(['d2']);
 		expect(harness.dispatched.filter(fetchDevicesSuccess.match)).toHaveLength(1);
 	});
+
+	it('a failure for text that the user changed is an outdated failure, and the list of the newer text stays', async () => {
+		const harness = start(loaded);
+		const first = deferred<FetchDevicesSuccessPayload>();
+		const second = deferred<FetchDevicesSuccessPayload>();
+		vi.mocked(fetchDevicesApi).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+		harness.store.dispatch(searchChanged({ text: 'p' }));
+		await settle();
+		harness.store.dispatch(searchChanged({ text: 't' }));
+		await settle();
+
+		second.resolve(listOf(tablet));
+		await settle();
+		const error = new Error('fetchDevices: http 500');
+		first.reject(error);
+		await settle();
+		expect(harness.dispatched).toContainEqual(fetchDevicesOutdatedFailure({ failure: thrownFailure('devices/fetchDevices', error) }));
+		expect(harness.dispatched.filter(fetchDevicesFailure.match)).toHaveLength(0);
+		expect(selectDevicesStatus(state(harness))).toBe(LOADING_STATES.loaded);
+		expect(selectDeviceIds(state(harness))).toEqual(['d2']);
+	});
 });
 
 describe('an optimistic rename', () => {
@@ -320,23 +345,24 @@ describe('an optimistic rename', () => {
 		expect(selectDevice(state(harness), 'd1')?.name).toBe('Work Phone');
 	});
 
-	it('a name that is taken is an answer: the old device comes back, and nothing is reported', async () => {
+	it('a name that is taken is an answer: the old device comes back, and the failure carries the reason of the server', async () => {
 		const harness = start(loaded);
 		vi.mocked(renameDeviceApi).mockResolvedValue({ ok: false, reason: RENAME_FAILURE.nameTaken });
 		harness.store.dispatch(renameDevice({ id: 'd1', name: 'Tablet' }));
 		await settle();
 		expect(selectDevice(state(harness), 'd1')).toEqual(phone);
 		expect(selectRenameFailure(state(harness))).toEqual({ id: 'd1', reason: RENAME_FAILURE.nameTaken });
-		expect(reportError).not.toHaveBeenCalled();
+		const failure = { kind: FAILURE_KINDS.failure, where: 'devices/renameDevice', reason: RENAME_FAILURE.nameTaken };
+		expect(failures(harness)).toEqual([renameDeviceFailure({ id: 'd1', failure, restore: phone })]);
 	});
 
-	it('a call that throws is reported, and the old device comes back', async () => {
+	it('a call that throws dispatches its failure, and the old device comes back', async () => {
 		const harness = start(loaded);
-		const failure = new Error('renameDevice: http 500');
-		vi.mocked(renameDeviceApi).mockRejectedValue(failure);
+		const error = new Error('renameDevice: http 500');
+		vi.mocked(renameDeviceApi).mockRejectedValue(error);
 		harness.store.dispatch(renameDevice({ id: 'd1', name: 'Work phone' }));
 		await settle();
-		expect(reportError).toHaveBeenCalledWith('devices/renameDevice', failure);
+		expect(harness.dispatched).toContainEqual(renameDeviceFailure({ id: 'd1', failure: thrownFailure('devices/renameDevice', error), restore: phone }));
 		expect(selectDevice(state(harness), 'd1')).toEqual(phone);
 		expect(selectRenameFailure(state(harness))).toEqual({ id: 'd1', reason: RENAME_FAILURE.failed });
 	});
@@ -407,7 +433,7 @@ describe('a second request', () => {
 		await settle();
 		expect(count(harness, addDevice.type)).toBe(1);
 		expect(addDeviceApi).toHaveBeenCalledTimes(1);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(failures(harness)).toEqual([]);
 
 		call.resolve(watch);
 		await settle();
@@ -437,13 +463,13 @@ describe('a second request', () => {
 		expect(selectDeviceIds(state(harness))).toEqual(['d1', 'd3']);
 	});
 
-	it('an add that throws is reported, and the next request can go', async () => {
+	it('an add that throws dispatches its failure, and the next request can go', async () => {
 		const harness = start(loaded);
-		const failure = new Error('addDevice: http 500');
-		vi.mocked(addDeviceApi).mockRejectedValueOnce(failure);
+		const error = new Error('addDevice: http 500');
+		vi.mocked(addDeviceApi).mockRejectedValueOnce(error);
 		harness.store.dispatch(addDeviceRequested({ name: 'Watch', model: 'W1' }));
 		await settle();
-		expect(reportError).toHaveBeenCalledWith('devices/addDevice', failure);
+		expect(harness.dispatched).toContainEqual(addDeviceFailure({ failure: thrownFailure('devices/addDevice', error) }));
 		expect(selectAddStatus(state(harness))).toBe(LOADING_STATES.error);
 
 		harness.store.dispatch(addDeviceRequested({ name: 'Watch', model: 'W1' }));
@@ -480,7 +506,7 @@ describe('a live feed', () => {
 		harness.store.dispatch(deviceEventReceived({ event: seen(5, 'd1', 9000) }));
 		expect(count(harness, deviceSeen.type)).toBe(0);
 		expect(state(harness).devices.lastSeenById).toEqual({ d1: 5000 });
-		expect(reportError).not.toHaveBeenCalled();
+		expect(failures(harness)).toEqual([]);
 	});
 
 	it('an accepted event goes into the log one time: the same event again adds nothing', () => {
@@ -506,14 +532,14 @@ describe('a live feed', () => {
 		expect(state(harness).devices.lastSeenById).toEqual({});
 	});
 
-	it('a message that is not an event is reported', async () => {
+	it('a message that is not an event dispatches a failure', async () => {
 		const harness = start(loaded);
 		harness.store.dispatch(setLocation({ location: loc('/devices') }));
 		await settle();
 		const [, onError] = vi.mocked(watchDevices).mock.calls[0];
 		const wrong = new Error('watchDevices: the message is not an event');
 		onError(wrong);
-		expect(reportError).toHaveBeenCalledWith('devices/watchDevices', wrong);
+		expect(harness.dispatched).toContainEqual(watchDevicesFailure({ failure: thrownFailure('devices/watchDevices', wrong) }));
 		expect(selectLastSequence(state(harness))).toBe(0);
 	});
 });

@@ -3,15 +3,23 @@ import { flowsWith } from '@/store/__tests__/flowsWith';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import type { TestHarness } from '@/store/__tests__/makeTestHarness';
 import { settle } from '@/store/__tests__/settle';
-import { reportError } from '@/shared/api/monitoring';
 import { cleanStorage } from '@/store/cleanup/api/cleanStorage';
 import { listener as cleanup } from '@/store/cleanup/cleanup.listener';
+import { thrownFailure } from '@/store/failure';
 import { flowBack, flowCancel, flowGoto, flowNext, flowSetCurrent, flowStart, setStepData } from '@/store/flows/flows.actions';
 import { flowsReducer } from '@/store/flows/flows.reducer';
 import { checkConnectivity } from '../api/checkConnectivity';
 import { installFinished } from '../api/installFinished';
 import { startInstall } from '../api/startInstall';
-import { rerun, storageCleanupRequested, triageSubmitRequested, updateInstallRequested } from '../troubleshoot.actions';
+import {
+	checkConnectivityFailure,
+	installFinishedFailure,
+	rerun,
+	startInstallFailure,
+	storageCleanupRequested,
+	triageSubmitRequested,
+	updateInstallRequested,
+} from '../troubleshoot.actions';
 import { listener } from '../troubleshoot.listener';
 import {
 	selectBatteryScreen,
@@ -24,7 +32,6 @@ import {
 } from '../troubleshoot.selectors';
 import { STEP, TROUBLESHOOT_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/checkConnectivity', () => ({ checkConnectivity: vi.fn() }));
 vi.mock('../api/installFinished', () => ({ installFinished: vi.fn() }));
 vi.mock('../api/startInstall', () => ({ startInstall: vi.fn() }));
@@ -200,13 +207,13 @@ describe('entry: the connectivity check', () => {
 		expect(selectOnline(harness.store.getState())).toBe(true);
 	});
 
-	it('a check that fails is reported and stored as failed; the step stays', async () => {
+	it('a check that fails dispatches its failure and is stored as failed; the step stays', async () => {
 		vi.mocked(checkConnectivity).mockRejectedValue(new Error('network'));
 		const harness = on('triage');
 
 		await send(harness, triageSubmitRequested({ symptom: 'connectivity' }));
 
-		expect(reportError).toHaveBeenCalledWith('troubleshoot/checkConnectivity', new Error('network'));
+		expect(harness.dispatched).toContainEqual(checkConnectivityFailure({ failure: thrownFailure('troubleshoot/checkConnectivity', new Error('network')) }));
 		expect(flow(harness)).toMatchObject({ currentStep: 'connectivity', data: { connectivity: { online: null, failed: true } } });
 	});
 
@@ -224,7 +231,7 @@ describe('entry: the connectivity check', () => {
 		expect(selectOnline(harness.store.getState())).toBeNull();
 	});
 
-	it('a failure that lands after the user left the step is reported and is not stored', async () => {
+	it('a failure that lands after the user left the step is dispatched and is not stored', async () => {
 		const check = deferred<boolean>();
 		vi.mocked(checkConnectivity).mockReturnValue(check.promise);
 		const harness = on('triage');
@@ -234,7 +241,7 @@ describe('entry: the connectivity check', () => {
 		check.reject(new Error('network'));
 		await settle();
 
-		expect(reportError).toHaveBeenCalledWith('troubleshoot/checkConnectivity', new Error('network'));
+		expect(harness.dispatched).toContainEqual(checkConnectivityFailure({ failure: thrownFailure('troubleshoot/checkConnectivity', new Error('network')) }));
 		expect(flow(harness).data.connectivity).toMatchObject({ failed: false });
 	});
 
@@ -294,13 +301,13 @@ describe('work that the server runs: the update', () => {
 		expect(flow(harness)).toMatchObject({ currentStep: 'update', data: { update: { installId: 'i1', installing: true } } });
 	});
 
-	it('an install that does not start is reported and stored as failed; the step stays', async () => {
+	it('an install that does not start dispatches its failure and is stored as failed; the step stays', async () => {
 		vi.mocked(startInstall).mockRejectedValue(new Error('http 500'));
 		const harness = on('update');
 
 		await send(harness, updateInstallRequested());
 
-		expect(reportError).toHaveBeenCalledWith('troubleshoot/startInstall', new Error('http 500'));
+		expect(harness.dispatched).toContainEqual(startInstallFailure({ failure: thrownFailure('troubleshoot/startInstall', new Error('http 500')) }));
 		expect(installFinished).not.toHaveBeenCalled();
 		expect(flow(harness)).toMatchObject({ currentStep: 'update', data: { update: { installing: false, failed: true } } });
 	});
@@ -319,12 +326,12 @@ describe('work that the server runs: the update', () => {
 		expect(flow(harness).currentStep).toBe('summary');
 	});
 
-	it('an answer that does not arrive is reported and the id stays: the next tap reads the same install and starts none', async () => {
+	it('an answer that does not arrive dispatches its failure and the id stays: the next tap reads the same install and starts none', async () => {
 		vi.mocked(installFinished).mockRejectedValueOnce(new Error('network'));
 		const harness = on('update');
 
 		await send(harness, updateInstallRequested());
-		expect(reportError).toHaveBeenCalledWith('troubleshoot/installFinished', new Error('network'));
+		expect(harness.dispatched).toContainEqual(installFinishedFailure({ failure: thrownFailure('troubleshoot/installFinished', new Error('network')) }));
 		expect(flow(harness)).toMatchObject({ currentStep: 'update', data: { update: { installId: 'i1', installing: false, failed: true } } });
 		await send(harness, updateInstallRequested());
 

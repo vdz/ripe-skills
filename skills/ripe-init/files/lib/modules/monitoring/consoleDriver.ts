@@ -7,7 +7,9 @@ let context: MonitoringTags = {};
 export const consoleDriver: MonitoringDriver = {
 	report(report) {
 		if (!isDevBuild) return;
-		console.warn(`[monitoring] error at ${report.where}: ${report.message}`, {
+		console.warn(`[monitoring] ${report.kind} at ${report.where}: ${report.message}`, {
+			level: report.level,
+			group: report.group,
 			details: report.details,
 			error: report.error,
 			context,

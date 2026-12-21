@@ -174,8 +174,10 @@ yarn-error.log*
 /src/router/types.ts
 /src/setupTests.ts
 /src/shared/api/monitoring.ts
+/src/store/__tests__/failure.test.ts
 /src/store/__tests__/flowsWith.ts
 /src/store/__tests__/journeyHarness.ts
+/src/store/__tests__/listener.test.ts
 /src/store/__tests__/makeTestHarness.ts
 /src/store/__tests__/settle.ts
 /src/store/app/__tests__/app.listener.test.ts
@@ -240,6 +242,7 @@ yarn-error.log*
 /src/store/devices/devices.reducer.ts
 /src/store/devices/devices.selectors.ts
 /src/store/devices/types.ts
+/src/store/failure.ts
 /src/store/flows/flows.actions.ts
 /src/store/flows/flows.helpers.ts
 /src/store/flows/flows.hooks.ts
@@ -251,8 +254,10 @@ yarn-error.log*
 /src/store/journey/address.ts
 /src/store/journey/gate.ts
 /src/store/journey/guards.ts
+/src/store/monitoring/__tests__/monitoring.failures.listener.test.ts
 /src/store/monitoring/__tests__/monitoring.flows.listener.test.ts
 /src/store/monitoring/__tests__/monitoring.listener.test.ts
+/src/store/monitoring/monitoring.failures.listener.ts
 /src/store/monitoring/monitoring.flows.listener.ts
 /src/store/monitoring/monitoring.listener.ts
 /src/store/optimistic.ts

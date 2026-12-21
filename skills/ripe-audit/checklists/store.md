@@ -257,42 +257,29 @@ rg -n 'as unknown as|as any' src
 
 ---
 
-## STORE-M-FAILURE-UNREPORTED — A listener swallows a failure
+## STORE-M-FAILURE-LOST — A failure reaches no failure action
 
-**Rule source:** building-ripe-store/listeners.md → "Each `catch` reports first" and "An answer that the api function returns as a result is not an error"; GLOSSARY.md → "Error reporting"
-**Severity:** M — the user sees the failure state, but no engineer hears about it
+Before 3.0.0 this card was `STORE-M-FAILURE-UNREPORTED`, with `STORE-M-REPORT-NO-DISPATCH` beside it. A call site does not report now: it dispatches a failure action, and the monitoring branch reports.
+
+**Rule source:** building-ripe-store/listeners.md → "Each `catch` dispatches a failure action", "A request to a server ends in its success action or its failure action" and "An answer that the api function returns as a result is not an error"; GLOSSARY.md → "Error reporting"
+**Severity:** M — the user can see the failure state, but no engineer hears about it, or a wait does not stop
 **Heuristics:**
 ```
-rg -n '\bcatch\s*[({]|dispatch\(\w+(Failure|Failed)\(|\breportError\(|// expected:' src/store \
-  --glob '!**/__tests__/**' --glob '!src/store/*/api/**'
+rg -n -A 4 '\bcatch\s*[({]' src/store --glob '!**/__tests__/**' --glob '!src/store/*/api/**' --glob '!src/store/monitoring/**'
+rg -n "from '@/shared/api/monitoring'" src --glob '!**/__tests__/**' --glob '!src/store/monitoring/**' --glob '!src/store/listener.ts' --glob '!src/shared/api/**'
+rg -n 'ok\s*===?\s*false|!\w+\.ok\b' src/store --glob '*.listener.ts'
 ```
-One search lists each failure site (a `catch`, a dispatch of a `*Failure` / `*Failed` action) beside each report call and each `// expected:` line, in line order. Read them in pairs:
-- A `catch` passes when its first line is a `reportError(` call.
-- A failure dispatch passes when it is inside a `catch` that reported, or when the line before it is `// expected: <reason>`.
-- Each other `catch` or failure dispatch is a finding. A `catch` and the failure dispatch inside it are one finding, cited at the `catch` line.
+Read each hit of the first search to the end of its block:
+- A `catch` passes when it dispatches an action whose payload has `failure: thrownFailure(`.
+- A `catch` that dispatches no failure action, or that dispatches one with no `failure` field, is a finding.
 
-Confirm with `rg -n -B 3 -A 3` around a hit when the pairs are not clear from the line numbers.
+Each hit of the second search is a finding: a call site that reports itself. Each hit of the third search passes when the same branch dispatches a failure action with the `reason` of the answer. A finding also: a failure payload whose type does not extend `FailurePayload` (then `isFailureAction` does not match it).
+
+Confirm with `rg -n -B 3 -A 6` around a hit when the block is long.
 **False positives:**
 - A `catch` in a shipped helper (`src/store/waits.ts`, `src/store/optimistic.ts`, `src/store/journey/`) that handles the cancel of a listener.
-- A failure action that the flow engine or the listener of a different branch dispatches after that listener reported the same failure. One failure has one report, at the call site that received it.
-- A report through a helper of the same branch: read the helper; it passes if it calls `reportError` of `src/shared/api/monitoring.ts`.
-**Fix template:** Import `reportError` from `@/shared/api/monitoring` (a copy in a branch, `api/monitoring.ts`, is itself a finding). In a `catch`, the first line is `reportError('<feature>/<function>', error)`. On an `{ ok: false, reason }` answer that the call site plans for (a name that is taken, an item that is gone), put `// expected: <reason>` on the line before the failure dispatch, and report nothing. A failed call that the feature does not plan for is a throw of the `api/` function, not a result. See [building-ripe-store → Each `catch` reports first](../../building-ripe-store/listeners.md#each-catch-reports-first).
-
----
-
-## STORE-M-REPORT-NO-DISPATCH — A server request fails and no action says so
-
-**Rule source:** building-ripe-store/listeners.md → "A request to a server ends in its success action or its failure action"
-**Severity:** M — the state does not learn of the failure; a status stays `loading`, or an optimistic value stays on the screen
-**Heuristics:**
-```
-rg -n -A 4 '\breportError\(' src/store --glob '*.listener.ts'
-```
-For each report call, read to the end of its block, and read the request action of the entry. It passes when a `dispatch(` of the failure action follows the report. A dispatch that a state check guards (`if (selectSearch(api.getState()) === text)`) passes: the answer is late, and the state moved on. A report with no dispatch after it is a finding when the call is a request to a server.
-**False positives:**
-- The error callback of a live feed (`onError`): it reports one message that is not an event, and the feed stays open.
-- A helper that reports and dispatches in one call: read the helper.
-**Fix template:** Add the failure action of the request, dispatch it after the report, and give it a reducer case that ends the wait. An optimistic edit sends `restore: kept.toRestore()` in the failure payload.
+- A `catch` in the persistence module: it gives the failure in the answer of `readSnapshot`, or dispatches `stateSaveFailure`.
+**Fix template:** In the `catch`, dispatch the failure action of the request with `failure: thrownFailure('<feature>/<function>', error)`. Give the payload type `extends FailurePayload`. A failure action that changes no state has no reducer case. On an `{ ok: false, reason }` answer, dispatch the failure action with `failure: { kind: FAILURE_KINDS.failure, where: '<feature>/<function>', reason }`. Remove each report call from the call site. To keep an outcome out of the reports, add its reason to `src/store/monitoring/expected.ts`. See [building-ripe-store → Each `catch` dispatches a failure action](../../building-ripe-store/listeners.md#each-catch-dispatches-a-failure-action).
 
 ---
 
@@ -382,7 +369,7 @@ ls src/store/*/api src/shared/api
 - No shipped file of `building-ripe-store` changed → "OK — N shipped files are equal to their source"
 - Each network or platform call is in `store/<branch>/api/` or `src/shared/api/`, no api function or formatter is written twice, and listeners call them → "OK — api search clean, N api functions, all callers listeners"
 - The shape of the server is used under `api/` only; each state type is declared in the `types.ts` of its branch → "OK — server types stop at api/, N formatters"
-- Each listener `catch` reports first; each failure dispatch outside a `catch` has `// expected: <reason>` or a report before it; each server request ends in its success action or its failure action → "OK — N/N failure sites reported or marked expected, N/N server requests end in an action"
+- Each listener `catch` dispatches a failure action with `thrownFailure`; each `{ ok: false }` answer becomes a failure action with its reason; no call site imports `@/shared/api/monitoring` → "OK — N/N failure sites dispatch a failure action, 0 call sites report"
 - `import.meta.env` read in `config.ts` only → "OK — one env reader"
 - Each wait, limit and period is a field of `initialState`; no case writes one; no listener holds one as a number → "OK — N parameters, all declared in `initialState`"
 - No `as` assertions in `src` → "OK — 0 casts (as const excepted)"

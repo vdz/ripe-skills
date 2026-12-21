@@ -36,8 +36,8 @@ Each example is shipped with its tests. Copy the test file with the file it prov
 ### A journey test uses the real listeners
 
 **Why:** a test that calls an effect directly, or mocks the brain, passes while the listeners together do not work.
-**Rule:** a journey test builds a store with `makeTestHarness` and the listener arrays of the journey (and of its child). It mocks only the `api/` functions and the monitoring functions. It dispatches the actions a user causes and asserts on the state of the flow.
-**Check:** the top of `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts`: the `vi.mock` lines name only `api/` functions and monitoring.
+**Rule:** a journey test builds a store with `makeTestHarness` and the listener arrays of the journey (and of its child). It mocks only the `api/` functions. It dispatches the actions a user causes and asserts on the state of the flow.
+**Check:** the top of `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts`: the `vi.mock` lines name only `api/` functions.
 **Code:** the same file — the helper `on(step, data)`.
 
 ### A test waits with `settle()`
@@ -64,7 +64,7 @@ Each example is shipped with its tests. Copy the test file with the file it prov
 ### A named request that does work has a test for the second tap and for the failure
 
 **Why:** the second tap and the failure are the two cases a manual test does not reach.
-**Rule:** for each named request that awaits, the tests have: the result is stored and the journey moves; a second tap while the work is in flight does nothing; a failure is reported and stored, and the step stays; the request from a different step does nothing. When a server runs the work, the tests also have: an arrival with a saved id joins that work and starts none; a refresh during the work joins that work and starts none.
+**Rule:** for each named request that awaits, the tests have: the result is stored and the journey moves; a second tap while the work is in flight does nothing; a failure dispatches its failure action and is stored, and the step stays; the request from a different step does nothing. When a server runs the work, the tests also have: an arrival with a saved id joins that work and starts none; a refresh during the work joins that work and starts none.
 **Check:** `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts` — the group "work that the server runs: the update"; `examples/store/troubleshoot/__tests__/troubleshoot.refresh.test.ts`.
 **Code:** the same group and the same file.
 

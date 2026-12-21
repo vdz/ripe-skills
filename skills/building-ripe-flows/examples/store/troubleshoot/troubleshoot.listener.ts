@@ -1,17 +1,25 @@
 import { isAnyOf } from '@reduxjs/toolkit';
 import { afterCheck, routeFromTriage } from '@/lib/utils/troubleshoot/decide';
-import { reportError } from '@/shared/api/monitoring';
 import { CLEANUP_FLOW_ID } from '@/store/cleanup/types';
 import { selectCleanupFreedGB } from '@/store/cleanup/cleanup.selectors';
 import { flowBack, flowCancel, flowDone, flowGoto, flowNext, flowSetCurrent, flowStart, setStepData } from '@/store/flows/flows.actions';
 import { selectFlow, selectFlowStatus } from '@/store/flows/flows.selectors';
+import { thrownFailure } from '@/store/failure';
 import { stepBehind } from '@/store/journey/address';
 import { arrivedOn, isChildDone, isMine, mayReturnTo, onStep } from '@/store/journey/guards';
 import type { Listener } from '@/store/types';
 import { checkConnectivity } from './api/checkConnectivity';
 import { installFinished } from './api/installFinished';
 import { startInstall } from './api/startInstall';
-import { rerun, storageCleanupRequested, triageSubmitRequested, updateInstallRequested } from './troubleshoot.actions';
+import {
+	checkConnectivityFailure,
+	installFinishedFailure,
+	rerun,
+	startInstallFailure,
+	storageCleanupRequested,
+	triageSubmitRequested,
+	updateInstallRequested,
+} from './troubleshoot.actions';
 import { selectDrainsFast, selectOnline, selectSymptom, selectUpdateInstallId, selectUpdateInstalling } from './troubleshoot.selectors';
 import { STEP, TROUBLESHOOT_FLOW_ID as FLOW_ID } from './types';
 
@@ -80,7 +88,7 @@ export const listener: Listener[] = [
 				const online = await checkConnectivity();
 				if (onStep(api, FLOW_ID, STEP.connectivity)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.connectivity, patch: { online } }));
 			} catch (error) {
-				reportError('troubleshoot/checkConnectivity', error);
+				api.dispatch(checkConnectivityFailure({ failure: thrownFailure('troubleshoot/checkConnectivity', error) }));
 				if (onStep(api, FLOW_ID, STEP.connectivity)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.connectivity, patch: { failed: true } }));
 			}
 		},
@@ -106,7 +114,7 @@ export const listener: Listener[] = [
 				api.dispatch(flowNext({ flowId: FLOW_ID }));
 			} catch (error) {
 				// no answer arrived. The server can still hold the install, so the id stays: the next arrival or tap reads again
-				reportError('troubleshoot/installFinished', error);
+				api.dispatch(installFinishedFailure({ failure: thrownFailure('troubleshoot/installFinished', error) }));
 				if (onStep(api, FLOW_ID, STEP.update)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.update, patch: { installing: false, failed: true } }));
 			}
 		},
@@ -139,7 +147,7 @@ export const listener: Listener[] = [
 				api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.update, patch: { installId } }));
 				api.dispatch(flowGoto({ flowId: FLOW_ID, step: STEP.update })); // enter the step again: its entry waits for the install
 			} catch (error) {
-				reportError('troubleshoot/startInstall', error);
+				api.dispatch(startInstallFailure({ failure: thrownFailure('troubleshoot/startInstall', error) }));
 				if (onStep(api, FLOW_ID, STEP.update)) api.dispatch(setStepData({ flowId: FLOW_ID, step: STEP.update, patch: { installing: false, failed: true } }));
 			}
 		},

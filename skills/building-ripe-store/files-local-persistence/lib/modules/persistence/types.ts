@@ -1,3 +1,4 @@
+import type { UnknownAction } from '@reduxjs/toolkit';
 import type { RootState } from '@/store/store';
 
 declare global {
@@ -18,9 +19,10 @@ export interface SavedSnapshot {
 	state: RootState;
 }
 
-/** The store, as this module uses it: it only reads the state. */
+/** The store, as this module uses it: it reads the state, and it dispatches the failure of a save. */
 export interface PersistedStore {
 	getState: () => RootState;
+	dispatch: (action: UnknownAction) => unknown;
 }
 
 export interface PersistenceOptions {

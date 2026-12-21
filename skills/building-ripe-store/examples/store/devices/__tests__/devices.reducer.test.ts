@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FAILURE_KINDS, thrownFailure } from '@/store/failure';
 import { LOADING_STATES } from '@/store/types';
 import {
 	addDevice,
@@ -25,6 +26,7 @@ import type { Device, DevicesState } from '../types';
 const phone: Device = { id: 'd1', name: 'Phone', model: 'P9' };
 
 const withPhone: DevicesState = { ...initialState, status: LOADING_STATES.loaded, items: ['d1'], byId: { d1: phone } };
+const nameTaken = { kind: FAILURE_KINDS.failure, where: 'devices/renameDevice', reason: RENAME_FAILURE.nameTaken };
 
 describe('devicesReducer', () => {
 	it('starts idle, with no devices and an empty search', () => {
@@ -51,7 +53,7 @@ describe('devicesReducer', () => {
 	});
 
 	it('fetchDevicesFailure marks the list as failed and keeps the devices', () => {
-		const state = devicesReducer(withPhone, fetchDevicesFailure());
+		const state = devicesReducer(withPhone, fetchDevicesFailure({ failure: thrownFailure('devices/fetchDevices', new Error('http 500')) }));
 		expect(state.status).toBe(LOADING_STATES.error);
 		expect(state.byId).toEqual({ d1: phone });
 	});
@@ -74,14 +76,14 @@ describe('devicesReducer', () => {
 
 	it('renameDeviceFailure puts the kept device back and stores the reason', () => {
 		const renamed: DevicesState = { ...withPhone, byId: { d1: { ...phone, name: 'Work phone' } } };
-		const state = devicesReducer(renamed, renameDeviceFailure({ id: 'd1', reason: RENAME_FAILURE.nameTaken, restore: phone }));
+		const state = devicesReducer(renamed, renameDeviceFailure({ id: 'd1', failure: nameTaken, restore: phone }));
 		expect(state.byId.d1).toBe(phone);
 		expect(state.renameFailure).toEqual({ id: 'd1', reason: RENAME_FAILURE.nameTaken });
 	});
 
 	it('renameDeviceFailure with nothing to put back keeps the device as it is', () => {
 		const renamed: DevicesState = { ...withPhone, byId: { d1: { ...phone, name: 'Newer name' } } };
-		const state = devicesReducer(renamed, renameDeviceFailure({ id: 'd1', reason: RENAME_FAILURE.failed, restore: null }));
+		const state = devicesReducer(renamed, renameDeviceFailure({ id: 'd1', failure: thrownFailure('devices/renameDevice', new Error('http 500')), restore: null }));
 		expect(state.byId.d1.name).toBe('Newer name');
 		expect(state.renameFailure).toEqual({ id: 'd1', reason: RENAME_FAILURE.failed });
 	});
@@ -109,7 +111,7 @@ describe('devicesReducer', () => {
 	});
 
 	it('addDeviceFailure marks the add as failed and keeps the list', () => {
-		const state = devicesReducer(withPhone, addDeviceFailure());
+		const state = devicesReducer(withPhone, addDeviceFailure({ failure: thrownFailure('devices/addDevice', new Error('http 500')) }));
 		expect(state.addStatus).toBe(LOADING_STATES.error);
 		expect(state.items).toEqual(['d1']);
 	});

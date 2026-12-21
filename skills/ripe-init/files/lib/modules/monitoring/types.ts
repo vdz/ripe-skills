@@ -9,15 +9,36 @@ export interface MonitoringTags {
 /** What helps an engineer act on a report: ids, attempt counts, a status code. Never customer data. */
 export type ReportDetails = Record<string, unknown>;
 
+export const REPORT_KINDS = {
+	error: 'error',
+	failure: 'failure',
+	unexpected: 'unexpected',
+} as const;
+
+export type ReportKind = (typeof REPORT_KINDS)[keyof typeof REPORT_KINDS];
+
+export const REPORT_LEVELS = {
+	error: 'error',
+	warning: 'warning',
+} as const;
+
+export type ReportLevel = (typeof REPORT_LEVELS)[keyof typeof REPORT_LEVELS];
+
 /** One report, as the seam hands it to the driver. */
 export interface Report {
+	kind: ReportKind;
+	/** An unexpected state goes out at warning level, so it never pages anyone. */
+	level: ReportLevel;
 	/** Where it happened, as `<feature>/<function>` — e.g. `products/fetchProducts`. */
 	where: string;
-	/** The message of the caught exception. */
+	/** A failure's reason, an unexpected state's message, or an error's message. */
 	message: string;
-	/** The caught exception. */
-	error: unknown;
+	/** The caught exception. Error reports only. */
+	error?: unknown;
 	details?: ReportDetails;
+	/** What the backend groups this report by. A failure is grouped by `[where, reason]`, so one
+	 *  broken call is one issue. Empty leaves grouping to the driver (an error groups by its stack). */
+	group: string[];
 }
 
 /** The vendor implementation behind the seam. Swapping it changes no call site. */

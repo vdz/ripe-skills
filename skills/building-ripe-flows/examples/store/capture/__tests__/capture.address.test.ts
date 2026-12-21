@@ -9,7 +9,6 @@ import { CAPTURE_FLOW_ID as flowId } from '../types';
 import { probeCameraPermission } from '../api/probeCameraPermission';
 import { requestCameraPermission } from '../api/requestCameraPermission';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/probeCameraPermission', () => ({ probeCameraPermission: vi.fn() }));
 vi.mock('../api/requestCameraPermission', () => ({ requestCameraPermission: vi.fn() }));
 vi.mock('../api/openCamera', () => ({ openCamera: vi.fn(() => Promise.resolve()) }));

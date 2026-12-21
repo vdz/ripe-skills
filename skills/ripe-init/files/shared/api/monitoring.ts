@@ -1,1 +1,1 @@
-export { reportError, setMonitoringContext } from '@/lib/modules/monitoring';
+export { reportError, reportFailure, reportUnexpected, setMonitoringContext } from '@/lib/modules/monitoring';

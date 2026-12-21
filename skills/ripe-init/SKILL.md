@@ -13,6 +13,7 @@ Ask the user for:
 
 1. **The name of the project**, in kebab-case (`my-app`). The files go into the current working directory.
 2. **Local persistence: on or off.** Off is the default: a reload starts the app again. On: the app saves the whole state in the storage of the browser and gives it back after a reload. Before you ask, tell the user the three facts of `building-ripe-store` → [local-persistence.md](../building-ripe-store/local-persistence.md#before-the-feature-goes-on).
+3. **Reports of handled failures: on or off.** Off is the default: the app reports only a throw that no listener holds. On: the app also reports each failure action, except the outcomes that `expected.ts` lists. The failure actions are the same either way, so the operator can turn it on later with no change to a feature.
 
 ## The steps
 
@@ -31,6 +32,7 @@ Ask the user for:
 3. In `CLAUDE.md`, write each `{...}` place.
 4. Run `npm install`, `npm run typecheck`, `npm run lint`, `npm test` and `npm run nuance`. The scaffold is done when each one passes.
 5. Only with local persistence on: do the steps of [local-persistence.md](../building-ripe-store/local-persistence.md#to-turn-the-feature-on), then run the checks of step 4 again.
+6. Only with reports of handled failures on: do the steps of [files.md → Reports of handled failures](files.md#reports-of-handled-failures), then run the checks of step 4 again.
 
 Tell the user:
 
@@ -50,7 +52,7 @@ Scaffold complete — typecheck, lint, tests and the nuance check are green. To 
 | `src/components/` | `App/` with its test, `GlobalStyle/`, the primitives `Button/` and `Message/` |
 | `src/hooks/` | `useLocationBridge.ts`, `useStartOnActivation.ts` with its test |
 | `src/assets/` | `locales/en.ts`, `locales/index.ts`, `styles/tokens.css`, `styles/localProperties.ts`, the test of the tokens |
-| `src/store/` | `store.ts`, `listener.ts`, `types.ts`, `index.ts`, `optimistic.ts`, `waits.ts`, `__tests__/makeTestHarness.ts`, `__tests__/settle.ts` |
+| `src/store/` | `store.ts`, `listener.ts`, `types.ts`, `index.ts`, `failure.ts`, `optimistic.ts`, `waits.ts`, `__tests__/makeTestHarness.ts`, `__tests__/settle.ts`, the tests of `failure.ts` and `listener.ts` |
 | `src/store/app/` | `types.ts`, `app.actions.ts`, `app.reducer.ts`, `app.listener.ts`, two tests |
 | `src/store/router/` | `types.ts`, `router.actions.ts`, `router.reducer.ts`, one test |
 | `src/store/monitoring/` | `monitoring.listener.ts`, one test |

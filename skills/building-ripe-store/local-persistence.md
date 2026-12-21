@@ -91,7 +91,7 @@ The owner of the app decides. Tell the owner these three facts.
 ### The persistence module does not throw
 
 **Why:** the boot file calls `readSnapshot`, and the browser calls the save. No listener is round those calls, so a throw has no `try` to arrive in. A bad snapshot or a full storage must not stop the app.
-**Rule:** `readSnapshot` and the save of the module each have a `try`, and the `catch` calls `reportError`. `readSnapshot` gives `{ state: {}, savedAt: null }` when nothing is saved, when the saved value is not a snapshot, when a different build saved it, and when the read fails. A save that fails changes nothing. This form is for this module only. An `api/` function throws: see [api.md → An api function throws when the call fails](api.md#an-api-function-throws-when-the-call-fails).
+**Rule:** `readSnapshot` and the save of the module each have a `try`. The `catch` of `readSnapshot` puts `failure: thrownFailure(...)` in its answer: the boot file dispatches the answer as `stateRestore`, so the monitoring branch sees the failure after the store exists. The `catch` of the save dispatches `stateSaveFailure`. `readSnapshot` gives `{ state: {}, savedAt: null }` when nothing is saved, when the saved value is not a snapshot, when a different build saved it, and when the read fails. A save that fails changes nothing. This form is for this module only. An `api/` function throws: see [api.md → An api function throws when the call fails](api.md#an-api-function-throws-when-the-call-fails).
 **Check:** `STORE-H-SHIPPED-EDITED`
 **Code:** `files-local-persistence/lib/modules/persistence/persistence.ts` — `readSnapshot`, `save`.
 

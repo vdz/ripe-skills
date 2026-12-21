@@ -10,7 +10,6 @@ import { troubleshootReducer } from '../troubleshoot.reducer';
 import { selectLastSymptom, selectSymptom } from '../troubleshoot.selectors';
 import { TROUBLESHOOT_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/checkConnectivity', () => ({ checkConnectivity: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('../api/installFinished', () => ({ installFinished: vi.fn() }));
 vi.mock('../api/startInstall', () => ({ startInstall: vi.fn() }));

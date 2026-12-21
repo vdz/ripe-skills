@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportError } from '@/shared/api/monitoring';
+import { describe, expect, it } from 'vitest';
 import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
 import type { TestHarness } from '@/store/__tests__/makeTestHarness';
+import { isFailureAction } from '@/store/failure';
 import { clockTicked } from '@/store/clock/clock.actions';
 import { deviceRemoved, renameDevice } from '@/store/devices/devices.actions';
 import { initialState as devicesInitialState } from '@/store/devices/devices.reducer';
@@ -13,8 +13,6 @@ import { listener } from '../ui.listener';
 import { initialState } from '../ui.reducer';
 import { selectNotice, selectRenameDialog, selectThemeClassName } from '../ui.selectors';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
-
 /** The listeners of the branch over a list that holds one device. */
 function start(): TestHarness {
 	const devices = { ...devicesInitialState, items: ['d1'], byId: { d1: { id: 'd1', name: 'Phone', model: 'P9' } } };
@@ -23,8 +21,6 @@ function start(): TestHarness {
 
 const state = (harness: TestHarness) => harness.store.getState();
 const sent = (harness: TestHarness, type: string) => harness.dispatched.filter((action) => action.type === type);
-
-beforeEach(() => vi.resetAllMocks());
 
 describe('local persistence', () => {
 	it('the saved state of the branch comes back through one action', () => {
@@ -41,7 +37,7 @@ describe('local persistence', () => {
 		harness.store.dispatch(stateRestore({ state: {}, savedAt: null }));
 		expect(sent(harness, uiInit.type)).toEqual([]);
 		expect(state(harness).ui).toEqual(initialState);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(harness.dispatched.filter(isFailureAction)).toEqual([]);
 	});
 
 	it('a restored notice hides at the first tick after its time', () => {
@@ -65,7 +61,7 @@ describe('a dialog', () => {
 		const harness = start();
 		harness.store.dispatch(renameDialogRequested({ deviceId: 'd9' }));
 		expect(selectRenameDialog(state(harness)).show).toBe(false);
-		expect(reportError).not.toHaveBeenCalled();
+		expect(harness.dispatched.filter(isFailureAction)).toEqual([]);
 	});
 
 	it('Save sends the rename of the devices branch with the name that the user typed, and closes the dialog', () => {

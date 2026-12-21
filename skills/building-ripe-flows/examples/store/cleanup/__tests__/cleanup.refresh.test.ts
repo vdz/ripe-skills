@@ -11,7 +11,6 @@ import { cleanStorage } from '../api/cleanStorage';
 import { listener as brain } from '../cleanup.listener';
 import { CLEANUP_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/cleanStorage', () => ({ cleanStorage: vi.fn() }));
 
 const flow = (harness: TestHarness) => harness.store.getState().flows.byId[flowId];

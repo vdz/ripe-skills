@@ -1,12 +1,12 @@
-import { configureStore, createListenerMiddleware, isAction } from '@reduxjs/toolkit';
+import { configureStore, isAction } from '@reduxjs/toolkit';
 import type { EnhancedStore, Middleware, UnknownAction } from '@reduxjs/toolkit';
 import { createMemoryRouter } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
 import type { AppRouter } from '@/router/types';
 import type { Listener, ListenerExtra } from '@/store/types';
 import { reducer } from '@/store/store';
-import type { RootState, AppDispatch } from '@/store/store';
-import { registerListener } from '@/store/listener';
+import type { RootState } from '@/store/store';
+import { makeListenerMiddleware } from '@/store/listener';
 
 export interface TestHarness {
 	/** The isolated store under test, with the supplied listeners wired in. */
@@ -33,11 +33,8 @@ export function makeTestRouter(): AppRouter {
 export function makeTestHarness(listeners: Listener[] = [], options: TestHarnessOptions = {}): TestHarness {
 	const router = options.router ?? makeTestRouter();
 	const extra: ListenerExtra = { router };
-	const listenerMiddleware = createListenerMiddleware({ extra });
-	const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const entry of listeners) {
-		registerListener(startListening, entry);
-	}
+	// the app's own middleware, `onError` included: a throw no listener caught is reported as in the app
+	const listenerMiddleware = makeListenerMiddleware(extra, listeners);
 
 	const dispatched: UnknownAction[] = [];
 	const loggingMiddleware: Middleware = () => (next) => (action) => {

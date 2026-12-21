@@ -1,7 +1,7 @@
 import { isAnyOf } from '@reduxjs/toolkit';
 import { matchPath } from 'react-router-dom';
 import { filterDevices } from '@/lib/utils/devices/filterDevices';
-import { reportError } from '@/shared/api/monitoring';
+import { FAILURE_KINDS, thrownFailure } from '@/store/failure';
 import { keepBefore } from '@/store/optimistic';
 import { setLocation } from '@/store/router/router.actions';
 import { stateRestore } from '@/store/snapshot/snapshot.actions';
@@ -28,12 +28,14 @@ import {
 	devicesInit,
 	fetchDevices,
 	fetchDevicesFailure,
+	fetchDevicesOutdatedFailure,
 	fetchDevicesSuccess,
 	modelFilterChanged,
 	renameDevice,
 	renameDeviceFailure,
 	renameDeviceSuccess,
 	searchChanged,
+	watchDevicesFailure,
 } from './devices.actions';
 import {
 	selectAddStatus,
@@ -46,7 +48,7 @@ import {
 	selectSearchWaitMs,
 	selectSelectedDeviceId,
 } from './devices.selectors';
-import { DEVICE_EVENT, RENAME_FAILURE } from './types';
+import { DEVICE_EVENT } from './types';
 
 export const listener: Listener[] = [
 	// ── LOCAL PERSISTENCE: the state of the branch that an earlier visit saved comes back through one action. ──
@@ -118,8 +120,10 @@ export const listener: Listener[] = [
 				const devices = await fetchDevicesApi(search);
 				if (stillAsked()) api.dispatch(fetchDevicesSuccess(devices));
 			} catch (error) {
-				reportError('devices/fetchDevices', error);
-				if (stillAsked()) api.dispatch(fetchDevicesFailure());
+				const failure = thrownFailure('devices/fetchDevices', error);
+				if (stillAsked()) api.dispatch(fetchDevicesFailure({ failure }));
+				// the user changed the text: the screen waits for the newer request, and the monitoring listener still sees this failure
+				else api.dispatch(fetchDevicesOutdatedFailure({ failure }));
 			}
 		},
 	},
@@ -134,14 +138,14 @@ export const listener: Listener[] = [
 			try {
 				const result = await renameDeviceApi(id, name);
 				if (!result.ok) {
-					// expected: nameTaken
-					api.dispatch(renameDeviceFailure({ id, reason: result.reason, restore: kept.toRestore() }));
+					// an answer of the server: the monitoring listener decides if it is expected
+					const failure = { kind: FAILURE_KINDS.failure, where: 'devices/renameDevice', reason: result.reason };
+					api.dispatch(renameDeviceFailure({ id, failure, restore: kept.toRestore() }));
 					return;
 				}
 				api.dispatch(renameDeviceSuccess({ device: result.device }));
 			} catch (error) {
-				reportError('devices/renameDevice', error);
-				api.dispatch(renameDeviceFailure({ id, reason: RENAME_FAILURE.failed, restore: kept.toRestore() }));
+				api.dispatch(renameDeviceFailure({ id, failure: thrownFailure('devices/renameDevice', error), restore: kept.toRestore() }));
 			}
 		},
 	},
@@ -177,8 +181,7 @@ export const listener: Listener[] = [
 				const items = ids.includes(device.id) ? ids : [...ids, device.id];
 				api.dispatch(addDeviceSuccess({ device, items }));
 			} catch (error) {
-				reportError('devices/addDevice', error);
-				api.dispatch(addDeviceFailure());
+				api.dispatch(addDeviceFailure({ failure: thrownFailure('devices/addDevice', error) }));
 			}
 		},
 	},
@@ -203,7 +206,7 @@ export const listener: Listener[] = [
 			}
 			watchDevices(
 				(event) => api.dispatch(deviceEventReceived({ event })),
-				(error) => reportError('devices/watchDevices', error),
+				(error) => api.dispatch(watchDevicesFailure({ failure: thrownFailure('devices/watchDevices', error) })),
 			);
 		},
 	},

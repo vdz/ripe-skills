@@ -43,15 +43,15 @@ This guide says which tests a branch has. The `building-ripe-tests` skill says h
 ### A listener test uses `makeTestHarness` and mocks only `api/`
 
 **Why:** a store that the test builds by hand can differ from the store of the app, and then the test proves nothing about the app.
-**Rule:** the test makes its store with `makeTestHarness(listener, { preloadedState })`. It mocks each `api/` file of the branch and `@/shared/api/monitoring` with `vi.mock`, and nothing else. No test double has a cast. After a dispatch that starts async work, the test has `await settle();`.
+**Rule:** the test makes its store with `makeTestHarness(listener, { preloadedState })`. It mocks each `api/` file of the branch with `vi.mock`, and nothing else. No test double has a cast. After a dispatch that starts async work, the test has `await settle();`.
 **Check:** `TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`
 **Code:** `examples/store/devices/__tests__/devices.listener.test.ts` — the lines before the first group; `files/store/__tests__/settle.ts`.
 
-### Each report has a test, and each expected answer has a test with no report
+### Each failure has a test that asserts its failure action
 
-**Why:** a report that no test asserts can be removed with no failed test, and then the failure is silent.
-**Rule:** for each `reportError` call of the listener, one test asserts the call with its `'<feature>/<function>'` name. For each `// expected:` line, one test asserts that `reportError` got no call.
-**Check:** `STORE-M-FAILURE-UNREPORTED`; `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws is reported, and the list is marked as failed"; `examples/store/ui/__tests__/ui.listener.test.ts` — "a tap for a device that is not in the list opens nothing".
+**Why:** a failure action that no test asserts can be removed with no failed test, and then the failure is silent.
+**Rule:** for each failure dispatch of the listener, one test makes the error, gives it to the mock, and asserts the failure action with `thrownFailure('<feature>/<function>', error)`. For an answer of the server, the test asserts the failure with the reason of the server. For each `// expected:` line, one test asserts that the entry dispatched nothing.
+**Check:** `STORE-M-FAILURE-LOST`; `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws dispatches its failure, and the list is marked as failed"; `examples/store/ui/__tests__/ui.listener.test.ts` — "a tap for a device that is not in the list opens nothing".
 **Code:** `examples/store/devices/__tests__/devices.listener.test.ts` — the group "a list from the server"; `examples/store/ui/__tests__/ui.listener.test.ts` — the group "a dialog".
 
 ### A `createSelector` has a test for its result and for its memory

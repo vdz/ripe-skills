@@ -14,7 +14,6 @@ import { triageSubmitRequested } from '../troubleshoot.actions';
 import { listener as brain } from '../troubleshoot.listener';
 import { TROUBLESHOOT_FLOW_ID as flowId } from '../types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('../api/checkConnectivity', () => ({ checkConnectivity: vi.fn() }));
 
 /** The data of a run in which the user was unsure, so every step is on the way. */

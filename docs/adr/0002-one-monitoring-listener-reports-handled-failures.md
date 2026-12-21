@@ -4,7 +4,7 @@ _Amends [ADR 0001](0001-error-reporting-seam-and-drivers.md): the seam, its four
 
 A call site never calls the error-reporting seam. A listener that meets a failure, or a state the journey should make impossible, dispatches its branch's failure action, and the payload describes it: `{ failure: { kind, where, reason, message?, status?, details? } }`. One monitoring listener per app (`store/monitoring/monitoring.listener.ts` in a Ripe app) matches every failure action by that payload shape and calls `reportFailure` or `reportUnexpected`, grouped by `[where, reason]`. Expected outcomes, ignored failures and sampling live in that listener and nowhere else, so changing what is reported, or dropping a failure that turned out to be noise, touches one file. A throw that no listener catches is reported in one place too: the listener middleware's `onError` calls `reportError` with the exception and its stack.
 
-ADR 0001 had each call site report, then dispatch, and decide reason by reason what was expected. That put the reporting policy in every catch block. Each reporting branch needed its own `api/monitoring.ts`, and each listener test mocked it. The failure action was already there for the reducer, so the monitoring listener is one more listener on it. That was the plan in the MCE Academy app's failure shape (D20): an observability sink "attached as one more listener on those actions without touching any feature".
+ADR 0001 had each call site report, then dispatch, and decide reason by reason what was expected. That put the reporting policy in every catch block. Each reporting branch needed its own `api/monitoring.ts`, and each listener test mocked it. The failure action was already there for the reducer, so the monitoring listener is one more listener on it. An observability sink is then one more listener on those actions, and no feature changes.
 
 The scope splits in two. **Default:** every app gets the seam, the Console driver, the monitoring context and the `onError` report, so unhandled exceptions and JS errors reach the vendor once a driver is set up. **Optional, the operator's call:** the failure entry in the monitoring listener, which reports handled failures. The engineer running Claude Code turns it on (`ripe-init` asks; an existing app adds it on request). Call sites dispatch failure actions either way, so turning it on later touches no call site.
 
@@ -16,7 +16,7 @@ The scope splits in two. **Default:** every app gets the seam, the Console drive
 
 ## Consequences
 
-- The `store/monitoring` branch is the only one with an `api/monitoring.ts`. Other branches import no report call, and their listener tests assert the failure action, not a report.
+- The `store/monitoring` branch is the only branch that imports `src/shared/api/monitoring.ts`. Other branches import no report call, and their listener tests assert the failure action, not a report.
 - A caught exception becomes a failure with the reason `thrown` and the exception's message. Its stack is not in the report, because an action payload must stay serialisable. A throw that should keep its stack is left uncaught and reaches `onError`.
 - A failure action needs no reducer case. A listener whose failure the user never sees (an optimistic write that stays) still dispatches one, so the monitoring listener sees it.
 - `ripe-audit`'s `STORE-M-FAILURE-UNREPORTED` becomes `STORE-M-FAILURE-LOST`: a catch that dispatches no failure action, or a failure action the monitoring listener does not match.

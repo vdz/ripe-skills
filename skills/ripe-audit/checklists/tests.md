@@ -54,12 +54,13 @@ cmp src/store/__tests__/makeTestHarness.ts <path-to-ripe-skills>/skills/building
 
 ## TEST-M-MOCK-INSIDE-APP — A test replaces a file of the app with a mock
 
-**Rule source:** building-ripe-tests/writing-a-test.md → "A store test replaces with a mock only the `api/` files and the monitoring module"
+**Rule source:** building-ripe-tests/writing-a-test.md → "A store test replaces with a mock only the `api/` files"
 **Severity:** M
-**Heuristics:** the first search finds a mock that is not an `api/` file, the monitoring module or a service module. The second search finds a mock of a service module in a store test that is not an `api/` test.
+**Heuristics:** the first search finds a mock that is not an `api/` file or a service module. The second search finds a mock of a service module in a store test that is not an `api/` test. The third search finds a mock of the monitoring front outside the tests of the monitoring branch and of `listener.ts`.
 ```bash
-rg -n "vi\.mock\('" src --glob '**/__tests__/**' | rg -v "/api/|'@/shared/api/monitoring'|'@/lib/modules/|'@/config'"
+rg -n "vi\.mock\('" src --glob '**/__tests__/**' | rg -v "/api/|'@/lib/modules/|'@/config'"
 rg -l "vi\.mock\('@/lib/modules/" src/store --glob '**/__tests__/**' | rg -v '/api/__tests__/'
+rg -l "vi\.mock\('@/shared/api/monitoring'" src --glob '**/__tests__/**' | rg -v '^src/store/monitoring/|^src/store/__tests__/listener\.test\.ts'
 ```
 **False positives:** the mock of `@/config` in a test of a module that reads the environment, such as `ripe-init` → `files/lib/modules/monitoring/__tests__/monitoring.silent.test.ts`. A mock of a service module in a component test: [component-tests.md → the service module](../../building-ripe-tests/component-tests.md#a-component-test-replaces-the-service-module-that-the-component-attaches-to-the-page).
 **Fix template:** remove the mock. Give the state with `preloadedState`, and let the real reducer, selector and listener run. Move a call to the world outside the app into an `api/` function, and mock that function.
@@ -188,16 +189,18 @@ rg -n "type\s*===\s*'|\.type\)\.toBe\(|toHaveProperty\('type'" src --glob '**/__
 
 ---
 
-## TEST-L-REPORT-ANY-ERROR — A report assert does not name the error
+## TEST-L-FAILURE-ANY-ERROR — A failure assert does not name the error
 
-**Rule source:** building-ripe-tests/writing-a-test.md → "A report assert names the exact error"
+Before 3.0.0 this card was `TEST-L-REPORT-ANY-ERROR`, which asserted the report call.
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A failure assert names the exact error"
 **Severity:** L
 **Heuristics:**
 ```bash
-rg -n "expect\.any\(Error\)|expect\(reportError\)\.toHaveBeenCalled\(\)" src --glob '**/__tests__/**'
+rg -n "expect\.any\(Error\)|failure: expect\.any|failure: expect\.anything\(\)|expect\(reportError\)" src --glob '**/__tests__/**' --glob '!src/store/monitoring/**' --glob '!src/lib/modules/monitoring/**'
 ```
 **False positives:** none.
-**Fix template:** make the error in the test, give it to the mock, and assert `expect(reportError).toHaveBeenCalledWith('<feature>/<function>', failure)`.
+**Fix template:** make the error in the test, give it to the mock, and assert `expect(harness.dispatched).toContainEqual(<verb><Thing>Failure({ failure: thrownFailure('<feature>/<function>', error) }))`.
 
 ---
 
@@ -232,8 +235,8 @@ rg -n '@testing-library/user-event|userEvent\.' src
 
 - Each reducer, listener file and `createSelector` file has a test → "OK — N/N files covered"
 - `src/store/__tests__/makeTestHarness.ts` is the shipped file, and no test makes its own store → "OK — one harness"
-- Each mock is an `api/` file, the monitoring module, or a service module in its allowed place → "OK — mocks only at the edge"
+- Each mock is an `api/` file or a service module in its allowed place, and only the monitoring tests mock the monitoring front → "OK — mocks only at the edge"
 - No cast in a test double, no `vi.hoisted`, no `vi.resetModules` → "OK — typed mocks, static imports"
 - No `waitFor`, and fake timers only in the test of the clock → "OK — no wait for real time"
-- No action type string in an assert, and each report assert names its error → "OK — exact asserts"
+- No action type string in an assert, and each failure assert names its error → "OK — exact asserts"
 - The jsdom line only in `.tsx` tests, and no `user-event` → "OK — component tests in the shipped form"

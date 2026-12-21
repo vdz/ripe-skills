@@ -41,7 +41,8 @@ export const initialState: DevicesState = {
 	onlineForMs: 60_000,
 };
 
-// Each case stores fields of its payload. An `if` here tests only that a device is present, or that the log is longer than its maximum.
+// Each case stores fields of its payload. An `if` here tests only that a device is present, that the log is longer than its maximum,
+// or that a failure is for the search that the state holds.
 export const devicesReducer = createReducer(initialState, (builder) => {
 	builder
 		.addCase(devicesInit, (_state, action) => action.payload)
@@ -56,6 +57,7 @@ export const devicesReducer = createReducer(initialState, (builder) => {
 			state.items = action.payload.items;
 			state.byId = action.payload.byId;
 		})
+		// A failure for text that the user changed since is not the failure of the list that the state asks for.
 		.addCase(fetchDevicesFailure, (state) => {
 			state.status = LOADING_STATES.error;
 		})
@@ -78,8 +80,8 @@ export const devicesReducer = createReducer(initialState, (builder) => {
 		})
 		// The rename did not go through: the listener sends what to put back.
 		.addCase(renameDeviceFailure, (state, action) => {
-			const { id, reason, restore } = action.payload;
-			state.renameFailure = { id, reason };
+			const { id, failure, restore } = action.payload;
+			state.renameFailure = { id, reason: failure.reason };
 			if (restore) state.byId[id] = restore;
 		})
 		// The filter: the case stores the choice. It does not filter.

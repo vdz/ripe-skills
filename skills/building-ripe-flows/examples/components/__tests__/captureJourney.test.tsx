@@ -16,7 +16,6 @@ import { takePhoto } from '@/store/capture/api/takePhoto';
 import { listener } from '@/store/capture/capture.listener';
 import { CAPTURE_FLOW_ID as flowId } from '@/store/capture/types';
 
-vi.mock('@/shared/api/monitoring', () => ({ reportError: vi.fn() }));
 vi.mock('@/lib/modules/camera', () => ({ attachPreview: vi.fn(() => vi.fn()) }));
 vi.mock('@/store/capture/api/probeCameraPermission', () => ({ probeCameraPermission: vi.fn() }));
 vi.mock('@/store/capture/api/requestCameraPermission', () => ({ requestCameraPermission: vi.fn() }));

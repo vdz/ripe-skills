@@ -22,7 +22,7 @@ Where the guides say nothing, the choice is the builder's.
 
 **The nuance mark.** A file of the branch can need a construct that the examples do not use: a timer, `delay`, `cancelActiveListeners`, `fork`, `take`, `condition`, `getOriginalState`, a cast, a lint or type suppression. Put `// NUANCED: <reason>` on the line immediately before it, and report it to the owner. Each mark is a question for the next version of this skill.
 
-The shipped code and the examples need a project that `ripe-init` made: the `Listener` type, `LOADING_STATES`, the `appStarted` action, the `setLocation` bridge, `reportError` and `makeTestHarness`.
+The shipped code and the examples need a project that `ripe-init` made: the `Listener` type, `LOADING_STATES`, the `appStarted` action, the `setLocation` bridge, `thrownFailure` of `src/store/failure.ts` and `makeTestHarness`.
 
 ## The whys
 
@@ -88,7 +88,7 @@ Three branches and two helpers are the code for the rules. Each one has its test
 
 ## The other Ripe skills
 
-- `ripe-init` — makes the project: `src/store/types.ts`, `store.ts`, `listener.ts`, the `app` and `router` branches, the monitoring functions, `makeTestHarness`.
+- `ripe-init` — makes the project: `src/store/types.ts`, `store.ts`, `listener.ts`, the `app`, `router` and `monitoring` branches, `failure.ts`, the monitoring functions, `makeTestHarness`.
 - `building-ripe-components` — a component reads with a selector and dispatches an action. It holds no data of its own.
 - `building-ripe-routing` — the `setLocation` bridge, and the listener that asks for the data of a page.
 - `building-ripe-flows` — a journey of steps. Its listener, selectors, `api/` functions and reducer are ordinary store parts, so all the rules of this skill apply.

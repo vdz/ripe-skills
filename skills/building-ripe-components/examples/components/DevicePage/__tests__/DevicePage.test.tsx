@@ -73,7 +73,7 @@ describe('DevicePage', () => {
 	});
 
 	it('says so when the rename call failed', () => {
-		show({ renameFailure: { id: 'd1', reason: 'failed' } });
+		show({ renameFailure: { id: 'd1', reason: 'thrown' } });
 
 		expect(screen.getByTestId('device-page-rename-failed')).toHaveTextContent('The rename did not go through.');
 	});

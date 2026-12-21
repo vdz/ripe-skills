@@ -55,36 +55,43 @@ The shipped helpers are `keepBefore` in `files/store/optimistic.ts`, and `latest
 
 **Why:** a wait that no action ends is a spinner that does not stop.
 **Rule:** a call has three actions: `<verb><Thing>`, `<verb><Thing>Success`, `<verb><Thing>Failure`. The reducer case of the first action stores `LOADING_STATES.loading`. The effect of the first action has one `try` round the call. After the call it dispatches the success action, with the answer in the shape of the state. The `catch` dispatches the failure action. An effect has no second `try` and no `.catch(`.
-**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws is reported, and the list is marked as failed", "an add that throws is reported, and the next request can go".
+**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws dispatches its failure, and the list is marked as failed", "an add that throws dispatches its failure, and the next request can go".
 **Code:** `examples/store/devices/devices.listener.ts` — `A LIST FROM THE SERVER`; `examples/store/devices/devices.reducer.ts` — the three cases of `fetchDevices`.
 
-### Each `catch` reports first
+### Each `catch` dispatches a failure action
 
-**Why:** a failure that is only stored is a defect that the engineer does not know.
-**Rule:** the first line of each `catch` in a listener is `reportError('<feature>/<function>', error)`, with `reportError` from `@/shared/api/monitoring`. `<function>` is the name of the `api/` function. No component, reducer or `api/` function reports.
-**Check:** `STORE-M-FAILURE-UNREPORTED`
-**Code:** `examples/store/devices/devices.listener.ts` — the three `catch` blocks.
+**Why:** a failure that no action carries is a defect that the engineer does not know. A call site that reports itself holds the policy of the reports, and a change of that policy then touches each feature.
+**Rule:** each `catch` in a listener dispatches the failure action of its request with `failure: thrownFailure('<feature>/<function>', error)`, from `@/store/failure`. `<function>` is the name of the `api/` function. The payload of a failure action extends `FailurePayload`. A failure action that changes no state has no reducer case, and the listener still dispatches it. Only the files of `src/store/monitoring/` and `src/store/listener.ts` import `@/shared/api/monitoring`.
+**Check:** `STORE-M-FAILURE-LOST`
+**Code:** `examples/store/devices/devices.listener.ts` — the `catch` blocks; `ripe-init` → `files/store/failure.ts`.
+
+### The monitoring branch decides which failure is reported
+
+**Why:** the same reason can be a plan at one call site and a defect at a different call site. One place that decides keeps the call sites simple, and a new branch is reported on the day it lands.
+**Rule:** `src/store/monitoring/monitoring.failures.listener.ts` matches each failure action by its payload, with `isFailureAction`. It reports a failure, and it does not report a reason that `expected.ts` lists for its call site. A throw that no `catch` holds goes to `onError` of the listener middleware, which reports it with its stack. To stop the report of an outcome that the app plans for, add its reason to `expected.ts`. The operator turns the reports of handled failures on: `ripe-init` → [files.md](../ripe-init/files.md#reports-of-handled-failures).
+**Check:** `ripe-init` → `files-handled-failures/store/monitoring/__tests__/monitoring.failures.listener.test.ts`.
+**Code:** `ripe-init` → `files-handled-failures/store/monitoring/monitoring.failures.listener.ts`, `files-handled-failures/store/monitoring/expected.ts`; `ripe-init` → `files/store/listener.ts` — `reportUncaught`.
 
 ### A request to a server ends in its success action or its failure action
 
 **Why:** the request action stored a wait or a new value, and only an action can end the wait or put the old value back.
-**Rule:** the `try` of a server request dispatches the success action. The `catch` dispatches the failure action after the report.
-**Check:** `STORE-M-REPORT-NO-DISPATCH`
-**Code:** `examples/store/devices/devices.listener.ts` — `A LIST FROM THE SERVER` reports and dispatches.
+**Rule:** the `try` of a server request dispatches the success action. The `catch` dispatches the failure action.
+**Check:** `STORE-M-FAILURE-LOST`
+**Code:** `examples/store/devices/devices.listener.ts` — `A LIST FROM THE SERVER`.
 
 ### An answer that the api function returns as a result is not an error
 
-**Why:** a name that is taken is an answer that the feature plans for. A report for each such answer hides the real defects.
-**Rule:** when an `api/` function returns `{ ok: false, reason }`, the effect has a comment line `// expected: <reason>` and dispatches the failure action with the reason. It calls no report function. A failure that the feature does not plan for is not a result: the `api/` function throws, and the `catch` reports it. The failure payload has a `reason` only when the feature has more than one kind of failure.
-**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "a name that is taken is an answer: the old device comes back, and nothing is reported".
+**Why:** a name that is taken is an answer that the feature plans for. It is not an exception, so the `api/` function does not throw for it.
+**Rule:** when an `api/` function returns `{ ok: false, reason }`, the effect dispatches the failure action with `failure: { kind: FAILURE_KINDS.failure, where: '<feature>/<function>', reason }`. The call site does not decide if the answer is a defect: `expected.ts` of the monitoring branch does. A failure that the feature does not plan for is not a result: the `api/` function throws. The payload type has a reason type, `FailurePayload<R>`, only when the feature has more than one kind of failure.
+**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "a name that is taken is an answer: the old device comes back, and the failure carries the reason of the server".
 **Code:** `examples/store/devices/devices.listener.ts` — `AN OPTIMISTIC EDIT`; `examples/store/devices/api/renameDevice.ts`.
 
 ### After an `await`, the effect asks the state again before it writes
 
 **Why:** while the call is in flight, the user can change what was asked. The answer is then for a request that is gone.
-**Rule:** an effect whose request is for a value of the state (a search text, a chosen filter, an id from the address) reads that value before the `await`. After the `await`, it dispatches only if the state still holds the same value. This applies to the success action and to the failure action. The report is not conditional.
-**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "an answer for text that the user changed is dropped".
-**Code:** `examples/store/devices/devices.listener.ts` — `stillAsked` in `A LIST FROM THE SERVER`.
+**Rule:** an effect whose request is for a value of the state (a search text, a chosen filter, an id from the address) reads that value before the `await`. After the `await`, it dispatches the success action or the failure action only if the state still holds the same value. When the value changed, the `catch` dispatches `<verb><Thing>OutdatedFailure` in place of the failure action. That action has no reducer case, so the screen waits for the newer request, and the monitoring branch still sees the failure. A reducer case does not compare the value: [A reducer case has no business logic](#a-reducer-case-has-no-business-logic).
+**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — "an answer for text that the user changed is dropped", "a failure for text that the user changed is an outdated failure, and the list of the newer text stays".
+**Code:** `examples/store/devices/devices.listener.ts` — `stillAsked` in `A LIST FROM THE SERVER`; `examples/store/devices/devices.actions.ts` — `fetchDevicesOutdatedFailure`.
 
 ### Typed text waits with `latestRun`
 
@@ -124,7 +131,7 @@ The shipped helpers are `keepBefore` in `files/store/optimistic.ts`, and `latest
 ### Each event of a live feed comes into the store as an action
 
 **Why:** a callback that writes the result of an event decides outside a listener, and a feed can send the same event again.
-**Rule:** one entry opens the feed through `api/`, and closes it when the app does not need it. The callback for an event only dispatches `<thing>EventReceived`, which has no reducer case. The callback for an error only calls `reportError`. A second entry, on `<thing>EventReceived`, drops an event that the branch applied already, with a comment line `// expected: <reason>`. Then it dispatches one action that stores the number of the event, and one action that says what the event did.
+**Rule:** one entry opens the feed through `api/`, and closes it when the app does not need it. The callback for an event only dispatches `<thing>EventReceived`, which has no reducer case. The callback for an error only dispatches `<thing>Failure` with `thrownFailure`. A second entry, on `<thing>EventReceived`, drops an event that the branch applied already, with a comment line `// expected: <reason>`. Then it dispatches one action that stores the number of the event, and one action that says what the event did.
 **Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — the group "a live feed".
 **Code:** `examples/store/devices/devices.listener.ts` — the two entries under `A LIVE FEED`; `examples/store/devices/devices.reducer.ts` — the cases of `deviceEventAccepted`, `deviceSeen` and `deviceRemoved`.
 

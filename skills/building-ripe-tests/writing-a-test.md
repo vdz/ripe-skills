@@ -14,7 +14,7 @@ The rules here are for each kind of test. The rules of one kind are in [kinds-of
 ### A test makes its store with the shipped `makeTestHarness`
 
 **Why:** see why 1. A store that a test builds by hand has its own reducer map and its own middleware. It can differ from the store of the app, and then the test proves nothing about the app.
-**Rule:** copy `files/store/__tests__/makeTestHarness.ts` to `src/store/__tests__/makeTestHarness.ts` with no change. Each test makes its store with `makeTestHarness(listeners, { preloadedState })`, or with `makeJourneyHarness` of `building-ripe-flows`, which calls it. The harness uses the reducer map of the app and registers each listener with `registerListener`. It gives `store`, `dispatched` (each action, in the order of the dispatches) and `router` (a memory router; a listener moves it, and the test reads it). No test calls `configureStore` or `combineReducers`. A branch that the preloaded state does not give keeps its `initialState`.
+**Rule:** copy `files/store/__tests__/makeTestHarness.ts` to `src/store/__tests__/makeTestHarness.ts` with no change. Each test makes its store with `makeTestHarness(listeners, { preloadedState })`, or with `makeJourneyHarness` of `building-ripe-flows`, which calls it. The harness uses the reducer map of the app and registers each listener with `makeListenerMiddleware`, the function of the app. It gives `store`, `dispatched` (each action, in the order of the dispatches) and `router` (a memory router; a listener moves it, and the test reads it). No test calls `configureStore` or `combineReducers`. A branch that the preloaded state does not give keeps its `initialState`.
 **Check:** `TEST-M-HAND-ROLLED-STORE`; `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — the helper `start`.
 **Code:** `files/store/__tests__/makeTestHarness.ts`.
 
@@ -37,10 +37,10 @@ The rules here are for each kind of test. The rules of one kind are in [kinds-of
 | `src/components/<Component>/<Component>.tsx` | `src/components/<Component>/__tests__/<Component>.test.tsx` |
 | The components of a journey | `src/components/__tests__/<journey>.test.tsx` |
 
-### A store test replaces with a mock only the `api/` files and the monitoring module
+### A store test replaces with a mock only the `api/` files
 
 **Why:** see why 2. A mock of a selector, an action, a reducer or a listener removes the code that the test must prove. The test then passes while the app does not work.
-**Rule:** a test of a listener, a reducer, a selector or a journey has `vi.mock` only for `api/` files (of its own branch or of a different branch) and for `@/shared/api/monitoring`. An `api/` function test stubs `fetch`, or mocks the service module that the function calls: [kinds-of-test.md](kinds-of-test.md#an-api-function-test-stubs-fetch-with-vistubglobal). A component test also mocks the service module that the component attaches to the page: [component-tests.md](component-tests.md#a-component-test-replaces-the-service-module-that-the-component-attaches-to-the-page).
+**Rule:** a test of a listener, a reducer, a selector or a journey has `vi.mock` only for `api/` files (of its own branch or of a different branch). Only a test of `src/store/monitoring/` or of `src/store/listener.ts` mocks `@/shared/api/monitoring`. An `api/` function test stubs `fetch`, or mocks the service module that the function calls: [kinds-of-test.md](kinds-of-test.md#an-api-function-test-stubs-fetch-with-vistubglobal). A component test also mocks the service module that the component attaches to the page: [component-tests.md](component-tests.md#a-component-test-replaces-the-service-module-that-the-component-attaches-to-the-page).
 **Check:** `TEST-M-MOCK-INSIDE-APP`; `building-ripe-flows` → `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts` — the `vi.mock` lines.
 **Code:** `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — the `vi.mock` lines.
 
@@ -72,12 +72,12 @@ The rules here are for each kind of test. The rules of one kind are in [kinds-of
 **Check:** `TEST-L-ACTION-TYPE-STRING`; `building-ripe-flows` → `examples/components/CameraPermissionStep/__tests__/CameraPermissionStep.test.tsx` — `a blocked gate shows "Check again", and the tap dispatches the one named request`.
 **Code:** `building-ripe-store` → `examples/store/ui/__tests__/ui.listener.test.ts` — "Save sends the rename of the devices branch with the name that the user typed, and closes the dialog"; `building-ripe-flows` → `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts` — the helper `commits`.
 
-### A report assert names the exact error
+### A failure assert names the exact error
 
-**Why:** `expect.any(Error)` passes when the listener reports a different error, such as an error of its own code.
-**Rule:** a test of a failure makes the error, gives it to the mock, and asserts the report with that error: `expect(reportError).toHaveBeenCalledWith('<feature>/<function>', failure)`. The cases that have a report test: [building-ripe-store → testing.md](../building-ripe-store/testing.md#each-report-has-a-test-and-each-expected-answer-has-a-test-with-no-report).
-**Check:** `TEST-L-REPORT-ANY-ERROR`; `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws is reported, and the list is marked as failed".
-**Code:** the same test: `const failure = new Error('fetchDevices: http 500');`.
+**Why:** `expect.any(Error)` or `expect.anything()` passes when the listener dispatches a different failure, such as a failure of its own code.
+**Rule:** a test of a failure makes the error, gives it to the mock, and asserts the failure action with that error: `expect(harness.dispatched).toContainEqual(<verb><Thing>Failure({ failure: thrownFailure('<feature>/<function>', error) }))`. The cases that have a failure test: [building-ripe-store → testing.md](../building-ripe-store/testing.md#each-failure-has-a-test-that-asserts-its-failure-action).
+**Check:** `TEST-L-FAILURE-ANY-ERROR`; `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws dispatches its failure, and the list is marked as failed".
+**Code:** the same test: `const error = new Error('fetchDevices: http 500');`.
 
 ## Next
 

@@ -1,3 +1,5 @@
+import type { FailurePayload } from '@/store/failure';
+
 export type FlowStatus = 'idle' | 'active' | 'completed' | 'cancelled';
 
 /** One declared journey: where it is, and what each step produced. */
@@ -44,6 +46,13 @@ export interface FlowGotoPayload {
 	/** The flow the action is for. */
 	flowId: string;
 	/** The step that was asked for; the brain decides whether to go. */
+	step: string;
+}
+
+export interface FlowGateFailurePayload extends FailurePayload {
+	/** The flow whose gate could not ask its question. */
+	flowId: string;
+	/** The gate step. */
 	step: string;
 }
 
