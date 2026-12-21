@@ -1,287 +1,89 @@
 ---
 name: building-ripe-tests
-description: Writes and modifies tests for Ripe codebases — reducer tests, listener tests via makeTestHarness, selector tests, and behaviour-level component tests with React Testing Library. Use when adding tests for a new branch, testing a listener (hydration, debounce, error handling, optimistic rollback), testing a reducer transition, testing a selector, or asserting component dispatch/selector behaviour. Triggers on "write a test", "test this listener", "harness", "makeTestHarness", "fireEvent", "RTL", "Vitest", "test coverage for X". For the general red-green-refactor loop see the `tdd` skill — this skill is about what a Ripe test *looks like*, not when to write one.
+description: Writes and modifies tests for Ripe codebases — reducer tests, listener tests via makeTestHarness, selector tests, api function and service module tests, journey tests, and behaviour-level component tests with React Testing Library. Use when adding tests for a new branch, testing a listener (hydration, debounce, error handling, optimistic rollback), testing a reducer transition, testing a selector, or asserting component dispatch/selector behaviour. Triggers on "write a test", "test this listener", "harness", "makeTestHarness", "fireEvent", "RTL", "Vitest", "test coverage for X". For the general red-green-refactor loop see the `tdd` skill — this skill is about what a Ripe test *looks like*, not when to write one.
 ---
 
 # Building Ripe Tests
 
-## Cardinal Rules
+A Ripe test proves the app with its real store. The test gives a state, dispatches an action, and reads the state, the actions and the calls to the world outside the app. This skill is the index of the kinds of test. It also holds the rules that no other skill holds: the harness, the mocks, the waits, the names and places of the files, and the component tests.
 
-These rules hold for every test in this skill; the sections below build on them.
+## How to use this skill
 
-**1. Tests live in `__tests__/` next to the source — never alongside.**
-Imports use `../<file>` to reach the parent. Enforced by `ripe-audit/checklists/organisation.md → ORG-M-TEST-COLOCATION`.
+The skill has three kinds of content.
 
-**2. Reducer tests assert state, not action shape.**
-`expect(state.x).toEqual(...)` — never `expect(action.type).toBe(...)`. The reducer's contract is the resulting state. Action shape is the action creator's concern (and TypeScript already proves it). See [reducer-tests.md](reducer-tests.md).
+| Content | Where | What to do |
+|---|---|---|
+| A rule | The guides. Each rule has a **Why**, a **Rule**, a **Check** and a **Code** line. | Obey it. A rule changes only with a decision of the owner. |
+| Shipped code | `files/` | Copy it to `src/`, same relative path, with no change. |
+| An example | The shipped tests of `building-ripe-store` and `building-ripe-flows` | Copy the nearest one. Change only the names and the cases. |
 
-**3. Listener tests dispatch and observe — no listener internals.**
-Dispatch an action into a `makeTestHarness`, wait for the effect to settle (`vi.waitFor` for async, `vi.advanceTimersByTimeAsync` for debounced), assert on `harness.dispatched`, `harness.store.getState()` or — for a redirect — `harness.router.state.location`. Never import an internal helper out of `<feature>.listener.ts`. See [listener-tests.md](listener-tests.md).
+Where the guides say nothing, the choice is the builder's.
 
-**4. Component tests assert behaviour, not implementation.**
-Render with the real harness store wrapped in `<Provider>`. Assert what the user sees (`screen.getByText`) and what the component dispatches (`harness.dispatched.find(...)`). Never assert on hook return values, internal component state, or styled-component class names beyond variant markers. See [component-tests.md](component-tests.md).
+The shipped code needs a project that `ripe-init` made: the `reducer` map in `src/store/store.ts`, `registerListener` in `src/store/listener.ts`, the `Listener` and `ListenerExtra` types, and the `AppRouter` type.
 
-**5. One concern per `it()`. One `describe()` per logical surface.**
-A listener test file has `describe('hydration on setLocation')`, `describe('error handling')`, etc. — not one giant test that walks the whole flow. Exception: documented end-to-end pipeline tests where the *flow itself* is the unit under test.
+## The whys
 
-## The Harness
+1. **A test uses the real store.** A store, a selector or a listener that the test makes by hand can differ from the app. Then the test passes while the app fails.
+2. **A test replaces only the edge of the app.** The `api/` files and the service modules talk to the world outside the app, so a test replaces them. A mock of any other file removes the code that the test must prove.
+3. **A test does not wait for real time.** A wait for time is slow, and it fails on a slow machine. A test sets each wait to 0 and waits with `settle()`.
+4. **A pure part needs no store.** A reducer and a pure function get their input and give their result. Their test is one call for each case.
+5. **An answer arrives late.** The tests of a late answer hold the answer, change the input, and then give the answer.
 
-`makeTestHarness(listeners?, options?)` is the bedrock. It lives at `src/store/__tests__/makeTestHarness.ts` — inside the store, because it is the store's test seam — and builds an isolated store with:
-- The **app's own reducer map** (`import { reducer } from '@/store/store'`), so a test sees exactly the app's shape and the app's defaults. A harness with a hand-built reducer drifts from the app, and a test against a drifted harness proves nothing.
-- A listener middleware with only the listeners under test registered — through the app's own `registerListener`, so a test registers a listener exactly the way production does.
-- A logging middleware that records every dispatched action (`harness.dispatched`), including listener-initiated follow-ups.
-- A router handed to every listener as `extra.router`, the way `makeStore` hands in the app's: a memory router at `/` by default (`makeTestRouter()`), or `options.router`. `harness.router` is that same router, so a test reads where a listener sent it.
-- An optional `preloadedState`, the way the boot hands a saved session to `makeStore`. Branches left out keep their reducer defaults.
-
-```typescript
-// src/store/__tests__/makeTestHarness.ts
-import { configureStore, createListenerMiddleware, isAction } from '@reduxjs/toolkit';
-import type { EnhancedStore, Middleware, UnknownAction } from '@reduxjs/toolkit';
-import { createMemoryRouter } from 'react-router-dom';
-import type { Location } from 'react-router-dom';
-import type { AppRouter } from '@/router/types';
-import type { Listener, ListenerExtra } from '@/store/types';
-import { reducer } from '@/store/store';
-import type { RootState, AppDispatch } from '@/store/store';
-import { registerListener } from '@/store/listener';
-
-export interface TestHarness {
-	/** The isolated store under test, with the supplied listeners wired in. */
-	store: EnhancedStore<RootState>;
-	/** Every action that has flowed through the middleware chain. */
-	dispatched: UnknownAction[];
-	/** The router the listeners navigate, for a test to read where they sent it. */
-	router: AppRouter;
-}
-
-export interface TestHarnessOptions {
-	/** State to start from. Branches left out keep their reducer defaults. */
-	preloadedState?: Partial<RootState>;
-	/** The router the listeners are handed. Defaults to `makeTestRouter()`. */
-	router?: AppRouter;
-}
-
-/** A memory router at `/` with one catch-all route and no screens: enough for
- *  a listener to navigate, and for the test to read where it went. */
-export function makeTestRouter(): AppRouter {
-	return createMemoryRouter([{ path: '*' }]);
-}
-
-export function makeTestHarness(listeners: Listener[] = [], options: TestHarnessOptions = {}): TestHarness {
-	const router = options.router ?? makeTestRouter();
-	const extra: ListenerExtra = { router };
-	const listenerMiddleware = createListenerMiddleware({ extra });
-	const startListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const entry of listeners) {
-		registerListener(startListening, entry);
-	}
-
-	const dispatched: UnknownAction[] = [];
-	const loggingMiddleware: Middleware = () => (next) => (action) => {
-		if (isAction(action)) {
-			dispatched.push(action);
-		}
-		return next(action);
-	};
-
-	const store = configureStore({
-		reducer,
-		preloadedState: options.preloadedState,
-		middleware: (getDefaultMiddleware) => getDefaultMiddleware().prepend(listenerMiddleware.middleware, loggingMiddleware),
-	});
-	return { store, dispatched, router };
-}
-
-/** A `Location` for a `setLocation` payload: `setLocation({ location: loc('/summary') })`, or `loc('/demos', '?q=red')`. */
-export function loc(pathname: string, search = ''): Location {
-	return { pathname, search, hash: '', state: null, key: 'default' };
-}
-
-/** Convenience: pluck just the action types from a dispatched list. */
-export function actionTypes(harness: TestHarness): string[] {
-	return harness.dispatched.map((entry) => entry.type);
-}
-```
-
-Rule: **never hand-roll a store in a test**. If `makeTestHarness` doesn't fit, that's signal to grow the harness — not to bypass it. The audit's `TEST-M-HAND-ROLLED-STORE` check flags `configureStore(` calls outside `src/store/store.ts` and `src/store/__tests__/makeTestHarness.ts`.
-
-The harness lives in the user's repo, not in this skill. The harness source is in this section; `ripe-init` writes it into a new project at `src/store/__tests__/makeTestHarness.ts`. A test dispatches `setLocation({ location: loc('/') })`, with `loc` imported from the harness file.
-
-### Listener registration in a test
-
-```typescript
-import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
-import { listener as authListener } from '@/store/auth/auth.listener';
-
-const harness = makeTestHarness(authListener);
-```
-
-For integration tests crossing multiple branches:
-
-```typescript
-import { listener as routerListener } from '@/store/router/router.listener';
-import { listener as demosListener } from '@/store/demos/demos.listener';
-import { listener as currentListener } from '@/store/current/current.listener';
-
-const harness = makeTestHarness([...routerListener, ...demosListener, ...currentListener]);
-```
-
-The harness's logging middleware records cross-branch chains — Listener A's dispatch into Listener B shows up in `harness.dispatched` in firing order. Read the list through the action creator's own `.match`, which narrows the payload with no cast:
-
-```typescript
-const visited = harness.dispatched.filter(flowSetCurrent.match).map((entry) => entry.payload.step);
-expect(visited).toEqual(['permissions', 'touchscreen']);
-```
-
-### Starting from a saved session
-
-A resume test hands the harness the snapshot the boot would, and asserts that the branches the snapshot lacks keep their defaults:
-
-```typescript
-const { store } = makeTestHarness(sessionListener, {
-	preloadedState: { tradein: { ...savedTradein, quote: savedQuote } },
-});
-expect(store.getState().ui.dialogs.clearCart.show).toBe(false); // not in the snapshot, so the default
-```
-
-### jsdom
-
-Listener tests and component tests both need a DOM. Annotate the file:
-
-```typescript
-// @vitest-environment jsdom
-```
-
-at the very top. Reducer tests don't need it — pure functions.
-
-## Test dependencies
-
-Listener and component tests need `jsdom`, `@testing-library/react`, `@testing-library/user-event` and `@testing-library/jest-dom` as devDependencies. The Vite config carries a `test` block with `environment: 'node'` and `setupFiles: ['./src/setupTests.ts']`, and `src/setupTests.ts` imports `@testing-library/jest-dom/vitest`. A test file that needs a DOM opts in with `// @vitest-environment jsdom` on its first line. Component tests call `cleanup` in `afterEach`, because Vitest does not expose RTL's auto-cleanup hook without `globals: true`. `ripe-init` scaffolds all of this.
-
-## Selector Tests
-
-Two flavours:
-
-**Direct slice selectors** — trivial, usually not worth a test. Skip unless there's a fallback chain or a non-obvious lookup.
-
-**Derived selectors** (`createSelector`) — test the chain explicitly. Build a harness, dispatch one action to set state, run the selector on `store.getState()`. No mocking.
-
-```typescript
-import { makeTestHarness } from '@/store/__tests__/makeTestHarness';
-import { selectDisplayName } from '../auth.selectors';
-import { setUserInfo } from '../auth.actions';
-
-it('selectDisplayName falls back through nickname → name → username → email', () => {
-	const { store } = makeTestHarness();
-	store.dispatch(setUserInfo({ email: 'a@b.com', name: '', username: 'a.bee', nickname: '' }));
-	expect(selectDisplayName(store.getState())).toBe('a.bee');
-});
-```
-
-That's the whole pattern. No reference file needed.
-
-## Typed Test Doubles
-
-A test double is a **typed factory**, never a cast. `as unknown as`, `as any` and `(globalThis.window as any).mce = …` are findings in a test file exactly as in app code: a cast hides the moment the double stopped matching the type it stands in for, and the test goes on passing against a shape the app no longer has.
-
-The shapes that make a cast unnecessary:
-
-- **A factory returning the declared type, every member present.** The platform shell double builds the whole `Window['mce']`; members a test does not script are inert defaults (a resolving handshake, a valid token). Install it on `window` directly — `window.mce = shell` typechecks because `shell` is the declared type.
-
-  ```typescript
-  // src/store/__tests__/fakeMce.test-utils.ts
-  export type FakeMce = NonNullable<Window['mce']>;
-
-  export function installFakeMce(options: FakeMceOptions = {}): FakeMce {
-  	const start = options.start ?? (() => Promise.resolve());
-  	const auth = options.auth ?? { token: 'jwt-123', expiry: Math.floor(Date.now() / 1000) + 3600 };
-  	const shell: FakeMce = {
-  		EnvironmentInitializer: class {
-  			constructor(appName: string, services: string[]) { options.onInitializer?.(appName, services); }
-  			start() { return start(); }
-  		},
-  		jarvis: { api: { auth: { getAuthToken: () => ({ promise: () => Promise.resolve(auth) }) }, /* … */ } },
-  	};
-  	window.mce = shell;
-  	return shell;
-  }
-
-  export function uninstallFakeMce(): void {
-  	delete window.mce;
-  }
-  ```
-
-- **Browser objects built by their jsdom constructors or as full fakes.** `new MouseEvent('click')`, `new Blob([...])` — or, where jsdom has no implementation (`MediaStream`), a factory that satisfies the DOM interface member by member (`fakeTrack()`, `fakeStream(tracks)` in `components/diagnostics/__tests__/mediaFakes.test-utils.ts`).
-- **A `value is T` guard where the app's own guard exists.** `isCheckId(value)` narrows a string read off a DOM attribute; the test reuses the app's predicate rather than asserting the type.
-- **`Reflect.deleteProperty(navigator, 'clipboard')`** to simulate an absent platform API, instead of `delete (navigator as any).clipboard`.
-- **A preloaded branch, not a mocked module, to turn a knob.** `diagnosticsWith({ allowTestSkip: true })` hands the harness the branch as shipped with one value changed; `shippedParams(id, kind)` reads a shipped value back for an assertion (see [component-tests.md → Turning a Journey Knob](component-tests.md#turning-a-journey-knob-for-one-test)).
-
-Doubles live in `__tests__/<name>.test-utils.ts` next to the tests that use them; Vitest does not collect `*.test-utils.ts` as a suite.
-
-## Scope
-
-Mocking happens at the service-module boundary (`window.mce`, `localStorage`); the router is a real memory router the harness hands in. Ripe writes no snapshot tests (they drift and review noisily), treats coverage as feedback rather than a gate, and leaves e2e to a separate skill. Installing Vitest and its jsdom and RTL packages is `ripe-init`'s job (see Test dependencies above); the red-green-refactor loop is the `tdd` skill's.
-
-## File Naming Convention
+## The files
 
 ```
-src/store/__tests__/
-├── makeTestHarness.ts                // the harness
-└── <double>.test-utils.ts            // typed doubles shared across branches (fakeMce)
-
-src/store/<branch>/__tests__/
-├── <branch>.reducer.test.ts          // reducer tests
-├── <branch>.listener.test.ts         // primary listener test
-├── <branch>.listener.<concern>.test.ts  // split-by-concern when one file grows
-├── <branch>.selectors.test.ts        // if derived selectors exist
-└── <scenario>.test-utils.ts          // doubles and drivers this branch's tests share
-
-src/store/<branch>/api/__tests__/
-└── <api>.test.ts                     // one per api module with logic worth a test (a generation counter, a codec)
-
-src/components/<Component>/__tests__/
-└── <Component>.test.tsx
+src/store/__tests__/makeTestHarness.ts      shipped by this skill: the store of a test
+src/store/__tests__/settle.ts               shipped by building-ripe-store: the wait after a dispatch
+src/store/__tests__/flowsWith.ts            shipped by building-ripe-flows: the state of one flow in the middle of a run
+src/store/__tests__/journeyHarness.ts       shipped by building-ripe-flows: a harness with a history, for the address tests
+src/store/<feature>/__tests__/              the tests of the reducer, the listener and the selectors
+src/store/<feature>/api/__tests__/          one test file for each api function
+src/lib/utils/<feature>/__tests__/          the tests of the pure functions
+src/lib/modules/<module>/__tests__/         the test of a service module
+src/components/<Component>/__tests__/       the test of a plain component
+src/components/__tests__/                   one test file for each journey
 ```
 
-A branch whose listeners are split by concern (`store/diagnostics/listeners/<concern>.listener.ts`) tests each concern in its own file, named for the concern.
+## The examples
 
-Split-by-concern is the right move when a single listener file has 3+ unrelated concerns (e.g. `current.listener.upload.test.ts` covers the upload pipeline; `current.listener.test.ts` covers selection + navigation).
+Each kind of test has a shipped test. The paths start at the skill that holds the test.
 
-## Common Tasks
+| A test of | The shipped test | The rule |
+|---|---|---|
+| A reducer | `building-ripe-store` → `examples/store/devices/__tests__/devices.reducer.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-reducer-test-calls-the-reducer-with-a-state-and-an-action-and-reads-the-state) |
+| A listener | `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-listener-test-dispatches-an-action-into-the-harness-and-reads-the-state-the-actions-and-the-mocks) |
+| A selector, with its memory | `building-ripe-store` → `examples/store/devices/__tests__/devices.selectors.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-selector-test-dispatches-into-a-harness-with-no-listeners-and-reads-the-selector-two-times) |
+| An `api/` function | `building-ripe-store` → `examples/store/devices/api/__tests__/` | [kinds-of-test.md](kinds-of-test.md#an-api-function-test-stubs-fetch-with-vistubglobal) |
+| A service module | `building-ripe-store` → `examples/lib/modules/deviceFeed/__tests__/deviceFeed.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-service-module-test-replaces-the-object-of-the-browser-with-a-fake-class) |
+| A pure function, a decision | `building-ripe-store` → `examples/lib/utils/devices/__tests__/filterDevices.test.ts`; `building-ripe-flows` → `examples/lib/utils/troubleshoot/__tests__/decide.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-pure-function-test-is-one-call-for-each-case-with-no-store-and-no-mock) |
+| A restore | `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts`, the group "local persistence"; `building-ripe-flows` → `examples/store/capture/__tests__/capture.refresh.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-restore-test-gives-the-saved-state-and-asserts-that-no-earlier-request-comes-back) |
+| A request in flight | `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts`, the groups "typed text" and "a second request" | [kinds-of-test.md](kinds-of-test.md#an-in-flight-test-holds-the-answer-with-deferred-and-gives-it-after-the-change) |
+| A live feed | `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts`, the group "a live feed" | [kinds-of-test.md](kinds-of-test.md#a-live-feed-test-calls-the-callback-that-the-listener-gave-to-the-mock) |
+| The clock | `building-ripe-store` → `examples/store/clock/__tests__/clock.listener.test.ts` | [kinds-of-test.md](kinds-of-test.md#only-the-test-of-the-clock-has-fake-timers) |
+| The address of a journey | `building-ripe-flows` → `examples/store/troubleshoot/__tests__/troubleshoot.address.test.ts` | [kinds-of-test.md](kinds-of-test.md#a-journey-with-an-address-has-a-test-for-each-move-of-the-browser) |
+| A flow declaration | `building-ripe-flows` → `examples/store/troubleshoot/__tests__/troubleshoot.listener.test.ts`, the group "the declaration" | [kinds-of-test.md](kinds-of-test.md#a-flow-declaration-test-compares-the-step-map-with-the-declared-steps) |
+| A plain component | `building-ripe-components` → `examples/components/DevicePage/__tests__/DevicePage.test.tsx` | [component-tests.md](component-tests.md#a-plain-component-test-stops-at-the-dispatch-and-is-next-to-its-component) |
+| A journey on the screen | `building-ripe-flows` → `examples/components/__tests__/captureJourney.test.tsx`, `troubleshootJourney.test.tsx` | [component-tests.md](component-tests.md#a-journey-test-walks-the-steps-with-the-real-listeners-in-one-file-for-each-journey) |
 
-| What you're doing | Read |
+## What to read
+
+| The task | Guide |
 |---|---|
-| Testing a reducer transition | [reducer-tests.md](reducer-tests.md) |
-| Testing a listener (hydration, debounce, error handling, optimistic) | [listener-tests.md](listener-tests.md) |
-| Asserting a failure was reported, or an expected outcome was not | [listener-tests.md → Asserting a Report](listener-tests.md#asserting-a-report) |
-| Testing a component (RTL + harness + dispatch assertions) | [component-tests.md](component-tests.md) |
-| Testing a derived selector | The Selector Tests section above |
-| Setting up the harness on a fresh project | Copy from The Harness above; `ripe-init` does this at scaffold time |
-| Running the audit's test-quality checks | [ripe-audit/checklists/tests.md](../ripe-audit/checklists/tests.md) |
+| Add the harness to a project; make a store, a mock or a wait; assert an action or a report; name and place a test file | [writing-a-test.md](writing-a-test.md) |
+| Find the kind of a test, its rule and its shipped test | [kinds-of-test.md](kinds-of-test.md) |
+| Test a component, or walk a journey on the screen | [component-tests.md](component-tests.md) |
+| Know which tests a branch has | [building-ripe-store → testing.md](../building-ripe-store/testing.md) |
+| Know which tests a journey has | [building-ripe-flows → flow-tests.md](../building-ripe-flows/flow-tests.md) |
 
-## Workflow Checklist
+## The other Ripe skills
 
-```
-Test Progress (per branch):
-- [ ] __tests__/<branch>.reducer.test.ts — default state + each action's transition
-- [ ] __tests__/<branch>.listener.test.ts — every listener entry has at least one test
-- [ ] Every reported failure has a reported test, and every expected outcome a not-reported test, against the mocked `@/shared/api/monitoring`
-- [ ] __tests__/<branch>.selectors.test.ts — every derived selector has at least one test
-- [ ] Verify: no `configureStore(` outside src/store/store.ts and src/store/__tests__/makeTestHarness.ts
-- [ ] Verify: every listener test that touches a listener with module-level state imports it via dynamic import with vi.resetModules()
-- [ ] Verify: no `as` in a test file — doubles are typed factories, DOM objects come from their constructors
-- [ ] Verify: no toMatchSnapshot anywhere
-```
+- `ripe-init` — makes the project: `store.ts`, `registerListener`, the `router` branch, the monitoring module, and the copy of `makeTestHarness`.
+- `building-ripe-store` — says which tests a branch has, ships `settle.ts`, and holds the shipped tests of a branch.
+- `building-ripe-flows` — says which tests a journey has, ships `flowsWith.ts` and `journeyHarness.ts`, and holds the shipped tests of a journey and its components.
+- `building-ripe-components` — the `data-testid` and the `data-*` attributes that a component test reads.
+- `building-ripe-routing` — the `setLocation` bridge that the harness router and the journey harness use.
+- `ripe-audit` — `checklists/tests.md` holds the `TEST-*` checks that the **Check** lines name.
 
-## References
+## Proven on
 
-| Document | When to read |
-|---|---|
-| [reducer-tests.md](reducer-tests.md) | Writing a reducer test |
-| [listener-tests.md](listener-tests.md) | Writing a listener test — the centre of gravity |
-| [component-tests.md](component-tests.md) | Writing a component test |
-| `building-ripe-store` skill | The architecture under test |
-| `building-ripe-components` skill | Component shape being tested |
-| `tdd` skill | The red-green-refactor loop (when to write a test) |
-| `ripe-init`'s config-templates.md | Vitest config, `src/setupTests.ts` and the test devDependencies |
-| `ripe-audit/checklists/tests.md` | Test-quality drift checks |
+Vitest, React Testing Library and jsdom, with React 18 and 19, React Router 6 and 7, Redux Toolkit 2 and React Redux 9. `files/store/__tests__/makeTestHarness.ts` is the same file as the harness of the proof app of this package. Each shipped test that the examples name runs in that proof app, on each of the four combinations of React and React Router.

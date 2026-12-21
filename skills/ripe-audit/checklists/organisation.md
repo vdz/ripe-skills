@@ -6,7 +6,7 @@ Folder structure, file naming, test locations, alias usage. Mostly `L` severity 
 
 ## ORG-M-BRANCH-FILE-LAYOUT — Branch folder doesn't match the Ripe layout
 
-**Rule source:** building-ripe-store/SKILL.md → "Branch File Structure"
+**Rule source:** building-ripe-store/SKILL.md → "The files of a branch"
 **Severity:** M
 **Heuristics:** for each `src/store/<branch>/` folder, verify presence of:
 - `types.ts`
@@ -28,23 +28,25 @@ find src/store -name '*.brain.ts' -o -name '*.definition.ts' -o -name '*.config.
 
 ## ORG-M-SECOND-TREE — React components, helpers or I/O outside their one home
 
-**Rule source:** building-ripe-components/SKILL.md → File Structure ("Everything React lives under `components/`"); building-ripe-store/SKILL.md → "Where the store sits in `src/`"
+**Rule source:** building-ripe-components/patterns.md → "Each component is a folder with the same files", "An attach to the DOM goes through a shipped hook"; building-ripe-store/SKILL.md → "The files of a branch"
 **Severity:** M
 **Heuristics:**
 ```
 rg -l 'from "react"|from .react.' src --glob '*.tsx' --glob '!src/components/**' --glob '!src/main.tsx' --glob '!**/__tests__/**'
-ls -d src/* | rg -v 'assets|components|config\.ts|lib|shared|store|router|setupTests\.ts|main\.tsx|window\.d\.ts|vite-env'
+ls -d src/* | rg -v 'assets|components|hooks|config\.ts|lib|shared|store|router|setupTests\.ts|main\.tsx|window\.d\.ts|vite-env'
+ls src/hooks   # expect the shipped hooks; each other hook has the nuance mark
+rg -n '^export function use[A-Z]' src --glob '!src/hooks/**' --glob '!src/store/**' --glob '!**/__tests__/**'   # a hook outside src/hooks
 ls src/lib   # expect exactly utils/ and modules/
 ls src/shared 2>/dev/null   # if present, expect exactly api/
 ```
 **False positives:** `src/main.tsx`, `src/window.d.ts`, `src/vite-env.d.ts`.
-**Fix template:** Move components under `components/` (grouping folders allowed: `diagnostics/`, `primitives/`); pure helpers to `lib/utils/`; deep implementations behind an api function to `lib/modules/`; a stray `modules/`, `utils/`, `dtl/`, `branding/` or `views/` at the top of `src` disappears.
+**Fix template:** Move components under `components/` (a family of components can have one folder that holds the folder of each of them); a hook to `src/hooks/`, with the nuance mark if it is not a shipped one; pure helpers to `lib/utils/`; deep implementations behind an api function to `lib/modules/`; a stray `modules/`, `utils/` or `views/` at the top of `src` disappears.
 
 ---
 
 ## ORG-M-DEAD-MODULE — Carried-over module nothing imports
 
-**Rule source:** building-ripe-store/SKILL.md → "Where the store sits in `src/`" (only what the journey uses is carried over)
+**Rule source:** building-ripe-store/SKILL.md → "The files of a branch" (only what the journey uses is carried over)
 **Severity:** M
 **Heuristics:**
 ```bash
@@ -62,7 +64,7 @@ Then READ each hit — a test-only importer does not count as use.
 
 ## ORG-M-TEST-COLOCATION — Tests not in `__tests__/`
 
-**Rule source:** building-ripe-store/SKILL.md → "Tests live in `__tests__/` — never alongside source files."
+**Rule source:** building-ripe-store/testing.md → "Tests are in `__tests__/`, next to the code that they test"
 **Severity:** M
 **Heuristics:**
 ```
@@ -75,33 +77,33 @@ find src -name '*.test.ts' -o -name '*.test.tsx' | rg -v '__tests__'
 
 ## ORG-L-COMPONENT-FOLDER — Component not in its own folder
 
-**Rule source:** building-ripe-components/SKILL.md → "Every component is a folder"
+**Rule source:** building-ripe-components/patterns.md → "Each component is a folder with the same files"
 **Severity:** L
 **Heuristics:**
 - Find loose `.tsx` files at `src/components/*.tsx` (vs `src/components/<Name>/<Name>.tsx`).
 - Flag each.
 **False positives:**
 - `src/components/index.ts` — barrel export, fine.
-**Fix template:** Create `src/components/<Name>/`, move the file in as `<Name>.tsx`, add `<Name>.styled.tsx` if it has styles, add `types.ts`, add `index.ts` re-export.
+**Fix template:** Create `src/components/<Name>/`, move the file in as `<Name>.tsx`, add `<Name>.styled.tsx`, add `types.ts` if the component owns a type, add the `index.ts` re-export.
 
 ---
 
 ## ORG-L-NAMING — Styled element not named `[Component][Role]`
 
-**Rule source:** building-ripe-components/styled.md → "Naming Conventions"
+**Rule source:** building-ripe-components/styled.md → "Each styled element is named `[Component][Role]`"
 **Severity:** L
 **Heuristics:**
 ```
 rg -n '^export const \w+' --glob '*.styled.tsx' src/components
 ```
-For each hit, compare the name with the file's component name: every export of `ProductCard.styled.tsx` starts with `ProductCard`. Flag any that does not, including bare generic names (`Header`, `Row`) and domain names without the prefix (`PriceTag`).
-**Fix template:** Rename to `[Component][Role]` (`ProductCardPrice`, `CartItemRow`) in the styled file, its import and the JSX.
+For each hit, compare the name with the file's component name: every export of `DeviceRow.styled.tsx` starts with `DeviceRow`. Flag any that does not, including bare generic names (`Header`, `Row`) and domain names without the prefix (`OnlineMark`). The primitives keep their own names: `Button`, `Message`.
+**Fix template:** Rename to `[Component][Role]` (`DeviceRowName`, `DevicesPageSearch`) in the styled file, its import and the JSX.
 
 ---
 
 ## ORG-L-INDEX-CONTENTS — `index.ts` contains more than a re-export
 
-**Rule source:** building-ripe-components/SKILL.md → "`index.ts` contains only: `export { ComponentName } from './ComponentName';`"
+**Rule source:** building-ripe-components/patterns.md → "Each component is a folder with the same files"
 **Severity:** L
 **Heuristics:**
 ```

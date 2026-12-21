@@ -1,217 +1,227 @@
 # Components Checklist — against `building-ripe-components`
 
-Each check has:
-- Rule source (link to the skill section)
-- Severity if violated
-- Heuristics / greps
-- Known false positives
-- Fix template (one sentence + a link to the worked example in the skill)
+**Rule sources** name a guide of `building-ripe-components` and the title of the rule in it.
+
+Each search runs from the root of the project. The shipped components of `ripe-init`, `building-ripe-components` and `building-ripe-flows` give no result.
+
+A search of `src/components` does not read `src/hooks`. The two shipped hooks (`useStartOnActivation`, `useLocationBridge`) are there, and the nuance check reads each other hook.
 
 ---
 
-## COMPONENT-H-NO-HANDLER — Interactive element without dispatch
+## COMPONENT-H-NO-HANDLER — An element that the user can tap or type in has no handler
 
-**Rule source:** building-ripe-components/SKILL.md → "Every Interactive Element Must Dispatch (or Be Inert by Tag)"
+**Rule source:** building-ripe-components/patterns.md → "Each element that the user can tap or type in has a handler"
 **Severity:** H
 **Heuristics:**
 ```
-rg -n '<(button|input|a)\b[^>]*>' src/components | rg -v 'onClick|onChange|href|disabled='
+rg -n '^export const \w+ = styled\.(button|input|select|textarea|a)\b' src/components --glob '*.styled.tsx'
+rg -n '<(Button|Link)\b' src/components --glob '!**/__tests__/**' --glob '!*.styled.tsx'
+```
+For each styled element of the first search, and for each `Button` and `Link` of the second, read the JSX that uses it. The element must have an `onClick`, an `onChange` or a target (`to`, `href`).
+**False positives:**
+- An element with `disabled` and no handler that shows a fixed, not available control — note it, grade L.
+- `<input type="hidden">`.
+**Fix template:** Add the handler: one dispatch of one action. If the element does nothing, change it to an element that is not a button, a field or a link.
+
+---
+
+## COMPONENT-H-TRANSIENT-PROP — A state value goes to the style as a prop, a class or a selector on a parent
+
+**Rule source:** building-ripe-components/styled.md → "A `data-*` attribute shows a state value, for the style and for the test"
+**Severity:** H
+**Heuristics:**
+```
+rg -n 'styled\.\w+<\{[^}]*\$\w+' src/components       # a styled element with a $-prop
+rg -n 'styled\([^)]+\)<\{[^}]*\$\w+'  src/components  # styled(Base) with a $-prop
+rg -n '<\w+\s+\$\w+' src/components                    # a $-prop in the JSX
+rg -n 'className=' src/components --glob '!**/__tests__/**'   # a class in the JSX
+rg -n '&\.[a-z-]+\s*\{' src/components --glob '*.styled.tsx'  # a class selector in a style file
+rg -n '\[data-[a-z-]+(="[^"]*")?\]\s+[A-Za-z&.]' src/components --glob '*.styled.tsx'  # an attribute on a parent that styles a child
 ```
 **False positives:**
-- Decorative tags inside e.g. a tooltip primitive — flag only if the tag visually presents as interactive (has `cursor: pointer`, hover state, etc.).
-- `<input type="hidden">` — not user-interactive.
-**Fix template:** Add the appropriate handler, OR change the tag to `<span>` / `<div>` if decorative.
+- The `className` of the root element of `App` that holds only the class of the theme (`theme-<name>`).
+- A class that a library sets by itself: `&.active` on a `NavLink` of React Router.
+- An attribute selector with a pseudo-element after it (`&[data-online="true"]::after`): this is the same element.
+**Fix template:** Put the value on the element that it changes, as a `data-*` attribute. The style file branches with `&[data-<name>="<value>"]`. A value with no fixed set of names is an inline `--_name` property with the type `LocalProperties`. Copy `building-ripe-components` → `examples/components/DeviceRow/`.
 
 ---
 
-## COMPONENT-H-TRANSIENT-PROP — Variant expressed as a prop, a class string, or an ancestor selector
+## COMPONENT-H-STYLED-INTERPOLATION — `${` in a style file
 
-**Rule source:** building-ripe-components/SKILL.md → "Styled Components: Attributes In, Tokens Out"; styled.md → "Variants Are `data-*` Attributes"
-**Severity:** H
-**Heuristics:**
-```
-rg -n 'styled\.\w+<\{[^}]*\$\w+' src/components       # generic on .styled with $-prop
-rg -n 'styled\([^)]+\)<\{[^}]*\$\w+'  src/components  # styled(Wrapper) variant
-rg -n '<\w+\s+\$\w+' src/components                    # call site with $-prop
-rg -n 'className=\{(cn|clsx|classNames)\(' src/components   # className assembly — a class-string variant vocabulary
-rg -n '&\.[a-z-]+\s*\{' src/components --glob '*.styled.tsx'  # class-branching selectors in a styled file
-rg -n '\[data-[a-z-]+(="[^"]*")?\]\s+[A-Za-z&.]' src/components --glob '*.styled.tsx'  # attribute on an ancestor, styling a descendant
-```
-**False positives:** A class a library sets by itself (React Router's `NavLink` adds `.active`) is not a finding; `&.active` on a `NavLink` is allowed.
-- Nothing else inside `src/components/`. A `className` that carries only the theme class on the App root (`theme-<name>`) is not a variant.
-- An attribute selector followed by a pseudo-element (`&[data-variant="link"]::after`) is the same element, not a descendant.
-**Fix template:** Put the variant on the element it styles as a `data-*` attribute (`<SkipControlButton data-variant={variant}>`); the styled component branches with `&[data-variant="link"] { … }`. A continuous value crosses as an inline `--_name` property typed by `LocalProperties`. See styled.md.
-
----
-
-## COMPONENT-H-STYLED-INTERPOLATION — `${` in a `.styled.tsx`
-
-**Rule source:** building-ripe-components/styled.md → "No Interpolations in a Styled File"
+**Rule source:** building-ripe-components/styled.md → "A style file has no `${`"; "A style reads a token for each colour, space and text size"
 **Severity:** H
 **Heuristics:**
 ```
 rg -n '\$\{' src/components --glob '*.styled.tsx'
 rg -n 'ThemeProvider|\(\{\s*theme\s*\}\)' src
 ```
-**False positives:** none. `styled(Base)` inheritance and `css` helpers with no `${` are fine; the check is the interpolation.
-**Fix template:** A finite variant → `data-*` attribute selector. A continuous value → inline `--_name` custom property. A colour, size or font → `var(--token)` from `assets/styles/tokens.css`. A theme value → a token the theme overlay redeclares, never a JS theme object.
+**False positives:** none.
+**Fix template:** A state with a fixed set of names → a `data-*` attribute and an attribute selector. Any other value → an inline `--_name` property. A colour, a space or a text size → `var(--<token>)` of `src/assets/styles/tokens.css`. A value of a theme → a token that the theme file declares again, never a theme object in JavaScript.
 
 ---
 
-## COMPONENT-M-LITERAL-TEXT — Copy written in a component instead of the locale
+## COMPONENT-M-LITERAL-TEXT — A word that the user reads is in a component
 
-**Rule source:** building-ripe-components/SKILL.md → "Copy Comes From the Locale"
-**Severity:** M (H when a sibling `strings.ts` exists — a second locale)
+**Rule source:** building-ripe-components/patterns.md → "The text of a screen comes from the locale"
+**Severity:** M (H when a file of text is next to a component: a second locale)
 **Heuristics:**
 ```
 rg -n '>[^<>{}]*[A-Za-z]{3,}[^<>{}]*<' src/components --glob '!**/__tests__/**'
 rg -n '(title|aria-label|placeholder|alt)="[A-Za-z]' src/components --glob '!**/__tests__/**'
 find src/components -name 'strings.ts' -o -name 'copy.ts' -o -name 'labels.ts'
 ```
-**False positives:**
-- `aria-label` on a DOM-attach atom whose name is not user-visible copy (`aria-label="Camera preview"`) — note it, grade L.
-- Non-language literals: units, punctuation, a `·` separator.
-**Fix template:** Add the field to `assets/locales/<lang>.ts` (typed by `Strings`), read it through `text.<screen>.<field>`; templates go through `fill(text.x, { values })`. Delete the sibling `strings.ts`.
+**False positives:** a literal that is not language: a unit, a punctuation mark.
+**Fix template:** Add the field to `src/assets/locales/en.ts`. The component reads `text.<screen>.<field>`. A text with a value goes through `fill(text.<screen>.<field>, { <name>: <value> })`. Delete the file of text next to the component.
 
 ---
 
-## COMPONENT-M-RENDER-REGISTRY — Steps composed through a record of render functions, or a host rendering over its screen
+## COMPONENT-M-RENDER-REGISTRY — A component renders from a table of components
 
-**Rule source:** building-ripe-components/SKILL.md → "The JSX Is the Step List; a Host Takes Its Screen as `children`"
+**Rule source:** building-ripe-components/patterns.md → "The return lists its children"
 **Severity:** M
 **Heuristics:**
 ```
 rg -nU 'Record<\s*\w+,\s*\(?[^>]*\)?\s*=>\s*(JSX\.Element|ReactElement|ReactNode)' src/components
+rg -nU 'Record<\s*\w+,\s*(ComponentType|FC|FunctionComponent)\b' src/components
 rg -n '\[step\]\(|\[stepId\]\(|registry\[' src/components
-rg -n 'children' src/components/*/types.ts src/components/**/types.ts
 ```
-For any host (a component that stages a check or step), READ its return: does it render the library screen it wraps as `{children}`, bare, or does it draw its own frame around/over it?
-**False positives:**
-- A `Record<CheckId, string>` of copy keys or asset paths — data, not render functions.
-- A host whose frame is the explainer beat shown *instead of* the screen, not around it (`CheckStep`).
-**Fix template:** List the steps in the journey's JSX; the host takes the screen as `children` and renders it bare once the step is live.
+**False positives:** a `Record` of text keys or of asset paths: this is data, not components.
+**Fix template:** Name each child in the JSX of the parent. Each child reads the state and returns `null` when it does not show. Copy `building-ripe-flows` → `examples/components/Capture/Capture.tsx`.
 
 ---
 
-## COMPONENT-M-PARAM-PROP — Journey parameter threaded as a prop
+## COMPONENT-M-PARAM-PROP — A parameter of a feature is a prop
 
-**Rule source:** building-ripe-components/SKILL.md → "Props Are Identity; Parameters Come From the Branch's Defaults"
+**Rule source:** building-ripe-components/patterns.md → "A component takes an id, and reads the rest from the store"
 **Severity:** M
 **Heuristics:**
 ```
-rg -n '(timeoutMs|allowSkip|allowTestSkip|maxAttempts|threshold)\??:' src/components/**/types.ts
-rg -n '<\w+Step\b[^>]*\b(timeout|allowSkip|max)\w*=' src/components
+rg -n '(Ms|Limit|Max\w*|Min\w*|allow\w+|threshold)\??:' src/components --glob 'types.ts'
+rg -n '<\w+\b[^>]*\b(timeout\w*|allow\w+|max\w*|limit\w*)=' src/components --glob '!**/__tests__/**'
 ```
-**False positives:**
-- A primitive (`SkipControl { offered }`) — it has no identity of its own; its host selects the flag and hands it in.
-**Fix template:** Declare the parameter on the check's record in the diagnostics reducer's `initialState` (or as a branch knob beside `checks`, like `sharedTimeoutMs`/`allowTestSkip`); the listener reads it through `getState()` and writes the outcome to the store; the step component receives `{ flowId, step }` and selects it with `select<Check>Params(state, step)` / `selectAllowTestSkip`.
+**False positives:** an attribute of HTML with such a name on a field (`maxLength`, `max`, `min`).
+**Fix template:** Declare the parameter as a field of the `initialState` of the branch, with its unit in the name. The listener or the selector reads it from the state. The component takes no prop for it.
 
 ---
 
-## COMPONENT-M-USESTATE — useState in a non-atomic component
+## COMPONENT-M-USESTATE — A component file calls a hook that holds a value, runs an effect or keeps a computed value
 
-**Rule source:** building-ripe-components/patterns.md → "No `useState` — Reflect Everything in the Store"
-**Severity:** M (H if it shadows app-visible state)
+**Rule source:** building-ripe-components/patterns.md → "A component file has no `useState`, `useRef` or `useEffect`"; building-ripe-store/state-shape.md → "What a component shows is in the state"
+**Severity:** M (H when the value is one that a listener or a second component needs)
 **Heuristics:**
 ```
-rg -n '\buseState\b' src/components
+rg -n '\buse(State|Ref|Effect|LayoutEffect|Reducer|Memo|Callback)\b' src/components --glob '!**/__tests__/**'
 ```
-**False positives:**
-- Atomic primitives in a shared library, if the project declares one; otherwise every hit is a finding.
-- Nothing else. A justifying comment at the site (`REVISIT`, `UI-only`, "hardware loop", "presentation only") does not exempt it: hardware loops run in listeners over `store/<branch>/api/` and write a `progress` record; windows are the check's `clock`; a disclosure is a declared field in the branch whose screen shows it (an application-wide dialog is `ui.dialogs.<name>`). The one hook a screen may keep is a `useRef` + `useEffect` in a DOM-attach atom (a `<video>` taking the open stream), and that atom holds no `useState` either.
-**Fix template:** Move the state into the appropriate store branch. Common destinations: the step's data bag (`setStepData`) for a journey draft, a `ui` branch field for chrome state (an open sheet, the theme), a check's `progress` / `clock` for what the hardware loop produces.
+**False positives:** none. A comment at the line (`UI-only`, `presentation only`) does not permit the hook. A nuance mark does not permit it in a component file: the hook goes to `src/hooks/` with the mark.
+**Fix template:** Move the value to the store. The text of a field and a chosen filter go to the branch of the feature. An open dialog, the theme and a notice go to `ui`. A draft of a step goes to the data of the step (`setStepData`). A value that `useMemo` keeps goes to a selector. An attach to an element of the page goes through `useStartOnActivation`: copy `building-ripe-components` → `examples/components/RenameDialog/RenameDialog.tsx`.
 
 ---
 
-## COMPONENT-M-FAT-CHILD-PROP — Child takes entity object instead of ID
+## COMPONENT-M-JSX-COMPUTES — The JSX computes a value
 
-**Rule source:** building-ripe-store/action-payloads.md → "Pass the Minimum"
+**Rule source:** building-ripe-components/patterns.md → "JSX compares one value, sets one boolean attribute, and maps a list"
 **Severity:** M
 **Heuristics:**
-- Inspect every component's `Props` interface (in `types.ts` files):
-  ```
-  rg -n 'interface \w+Props' src/components -A 6
-  ```
-  Flag any prop typed as a full entity (`Demo`, `Product`, `Order`, etc.).
-  Note: props interfaces must live in `types.ts`, not inline in the `.tsx` — see COMPONENT-M-INLINE-TYPE below.
-- Inspect the parent's JSX:
-  ```
-  rg -n '<\w+Card\s+\w+=\{[^}]+\}' src/components
-  ```
-**False positives:**
-- Top-level page components legitimately receive the entity from a selector. The rule is about CHILD components receiving from parents.
-**Fix template:** Change the prop to the entity ID (`shorthand: Demo['shorthand']`). Child does the selector lookup itself. Derived flags (e.g. `active`) come from selectors inside the child, not from the parent.
+```
+grep -rnE '\?\s*[^ :.{}?][^{}]*:' src/components --include='*.tsx' | grep -v '__tests__' | grep -v '\.styled\.tsx'        # a ? : in a component file
+grep -rnE '&&[^&]*&&|\|\|' src/components --include='*.tsx' | grep -v '__tests__' | grep -v '\.styled\.tsx'              # two comparisons in one condition
+grep -rnE '\.(filter|sort|reduce|find|slice)\(' src/components --include='*.tsx' | grep -v '__tests__' | grep -v '\.styled\.tsx'
+```
+Read each result. A result in the JSX or in a value that the JSX reads is a finding. Then read the return of each component for a `map` whose element is not one component with an id: a list item that reads the store must be its own component.
+**False positives:** none.
+**Fix template:** Add a selector with a name to `<feature>.selectors.ts`, with its test. The component reads the selector, and the JSX keeps one comparison. For a list, make the item a component that takes the id.
 
 ---
 
-## COMPONENT-M-INLINE-TYPE — Component-specific type declared inline in `.tsx`
+## COMPONENT-M-FAT-CHILD-PROP — A child takes a thing, not its id
 
-**Rule source:** building-ripe-components/SKILL.md → Types File ("Every component-specific type or interface lives in the component's adjacent `types.ts` — NEVER declared inline in the `.tsx`")
+**Rule source:** building-ripe-components/patterns.md → "A component takes an id, and reads the rest from the store"; building-ripe-store/action-payloads.md → "A payload from a component holds an id, not the thing"
+**Severity:** M
+**Heuristics:**
+```
+rg -n 'interface \w+Props' src/components -A 6 --glob 'types.ts'
+```
+Read each props interface. A prop whose type is an entity of the store is a finding. A prop that the parent computed from the state (`active`, `selected`) is a finding also.
+**False positives:** a primitive (`Button`, `Message`) takes the attributes of its element and `children`: it has no id.
+**Fix template:** Change the prop to the id. The child reads the thing with a selector that takes the id. Copy `building-ripe-components` → `examples/components/DeviceRow/`.
+
+---
+
+## COMPONENT-M-INLINE-TYPE — A component file declares a type
+
+**Rule source:** building-ripe-components/patterns.md → "Each component is a folder with the same files"
 **Severity:** M
 **Heuristics:**
 ```
 rg -n '^(export )?(interface|type) ' -g '*.tsx' src/components | rg -v 'styled|__tests__'
 ```
-flags components that declare a type or interface (e.g. `...Props`) inline in the `.tsx` instead of in the adjacent `types.ts`. This holds even for a lone `Props` interface with no store derivation, or a trivial `{ children: React.ReactNode }`.
-**False positives:**
-- `.styled.tsx` files (already excluded above) — transient/style helper types may live next to their styled component.
-- Test files under `__tests__/` (already excluded above).
-**Fix template:** Move the type to the component's adjacent `types.ts` and import it (`import type { ProductCardProps } from './types';`). JSDoc every field on the way.
+**False positives:** none. Style files and test files are not in the search.
+**Fix template:** Move the type to `types.ts` in the folder of the component, and import it with `import type`.
 
 ---
 
-## COMPONENT-M-USEEFFECT-FETCH — useEffect that fetches data
+## COMPONENT-M-USEEFFECT-FETCH — An effect of a render asks for data
 
-**Rule source:** building-ripe-components/SKILL.md cardinal rule "No useEffect for hydration/API calls"
-**Severity:** H. Graded H and reported once, under ROUTING-H-COMPONENT-FETCH; this ID stays as the pointer from the components lens, and a site matched here gets no second card.
+**Rule source:** building-ripe-components/patterns.md → "A component asks for no data"; building-ripe-store/listeners.md → "A listener asks for the data of a page; a component does not"
+**Severity:** H. Reported one time, under `ROUTING-H-COMPONENT-FETCH`. This id stays as the pointer from the components lens, and a result here gets no second card.
 **Heuristics:**
 ```
-rg -nU 'useEffect\([^)]+\)\s*=>\s*\{[^}]*(fetch|dispatch\(.*[Ff]etch|api\.|await)' src/components
+rg -nU 'useEffect\([^)]+\)\s*=>\s*\{[^}]*(fetch|dispatch\(.*[Ff]etch|api\.|await)' src/components src/hooks
+rg -n "from '@/store/[^']+/api" src/components src/hooks
 ```
-**False positives:**
-- The router→store bridge `useEffect` in `App.tsx` (single legitimate site).
-- DOM event listener registration (`window.addEventListener` cleanups).
-- `useEffect` that focuses a DOM ref imperatively.
-**Fix template:** Move the fetch trigger into a listener that reacts to `setLocation` / app init / auth event. Component reads the result.
+**False positives:** `src/hooks/useLocationBridge.ts` — the shipped bridge dispatches `setLocation` from its one effect, and asks for nothing.
+**Fix template:** Move the request to a listener entry on `setLocation` that tests the address with `matchPath`. The component reads the status and the data.
 
 ---
 
-## COMPONENT-L-HEAVY — Component file exceeds maintainability threshold
+## COMPONENT-L-HEAVY — A component file is too large
 
-**Rule source:** building-ripe-components/SKILL.md → "HELPERS Are Preferred — Module-Scope Only When Cross-Actor" ("split the component" guidance)
-**Severity:** L (suggestion, not violation)
-**Heuristics:**
-- `wc -l` on every `.tsx` in `src/components/`; flag files > 150 lines.
-- Count `function ` declarations inside the component body; flag if > 5.
-- Count JSX nesting depth in the return; flag if > 4.
-**False positives:**
-- A component whose length is dominated by a long static config (e.g. a form schema literal) — flag the schema for extraction, not the whole component.
-**Fix template:** Read the component. Identify natural split points by JSX subtree, by HELPERS group, or by domain boundary. Propose 2–3 candidate splits ranked by clarity gain. **Do NOT split automatically** — present options for the project owner.
-
----
-
-## COMPONENT-L-RAW-HTML — Raw HTML tag in JSX return
-
-**Rule source:** building-ripe-components/SKILL.md → JSX Rules ("Only semantic styled components in return. No raw HTML.")
-**Severity:** L (drive-by fix)
+**Rule source:** building-ripe-components/patterns.md → "A component file has two sections: SETUP and RETURN"
+**Severity:** L
 **Heuristics:**
 ```
-rg -n '<(div|span|p|h[1-6]|ul|li|section|article|header|footer)\b' src/components
+find src/components -name '*.tsx' -not -path '*__tests__*' -not -name '*.styled.tsx' | xargs wc -l | awk '$1 > 150 && $2 != "total"'
+grep -rnE '^\s*(function \w+|const \w+ = (async )?\([^)]*\) =>)' src/components --include='*.tsx' | grep -v '__tests__' | grep -v '\.styled\.tsx' | grep -v 'export function'
 ```
-**False positives:**
-- `<div>` / `<span>` used intentionally as inert containers per the COMPONENT-H-NO-HANDLER fix.
-- Wordmark-style components where the raw tags are visual scaffolding internal to the component.
-**Fix template:** Add a named styled component in the same `.styled.tsx`. The JSX should read as a content document.
+The first search gives each file with more than 150 lines. The second gives each function in a component file that is not the component.
+**False positives:** none.
+**Fix template:** Read the component. Find the second job by the parts of the JSX. Propose two or three ways to divide it. **Do not divide it automatically**: the owner of the project chooses. A function that computes a value becomes a selector.
 
 ---
 
-## OK — Sections to verify and report compliant
+## COMPONENT-L-RAW-HTML — An HTML tag in the return
 
-When the above checks find no violations in code that COULD have had them, record an OK finding:
+**Rule source:** building-ripe-components/styled.md → "The return has only styled elements and components"
+**Severity:** L
+**Heuristics:**
+```
+rg -n '<(div|span|p|h[1-6]|ul|ol|li|section|article|header|footer|main|nav|button|input|a|label|form)\b' src/components --glob '!**/__tests__/**' --glob '!*.styled.tsx'
+```
+**False positives:** none.
+**Fix template:** Add a styled element with the name `[Component][Role]` to the style file of the component, and use it in the JSX.
 
-- All children take IDs (no entity-object props) → "OK — N/N child components take IDs"
-- All variants are `data-*` attributes and no styled file interpolates → "OK — 0 transient props, 0 className variants, 0 `${` across N styled files"
-- All copy comes from the locale → "OK — 0 literals in src/components, no sibling strings files"
-- Every host takes its screen as children; the journey JSX is the step list → "OK — no render registries"
-- All useEffect sites are legitimate → "OK — N/N useEffect sites accounted for (router bridge, DOM-attach atoms only)"
-- No useState anywhere in `src/components` → "OK — 0 useState sites"
+---
+
+## COMPONENT-L-OWN-BUTTON — A component declares a button or a message of its own
+
+**Rule source:** building-ripe-components/patterns.md → "A control that many screens show is one primitive"
+**Severity:** L
+**Heuristics:**
+```
+rg -n 'styled\.button\b' src/components --glob '*.styled.tsx' --glob '!src/components/Button/**'
+```
+**False positives:** a primitive of the project with its own folder under `src/components` and a name that says what the control is.
+**Fix template:** Use the shipped `Button`. If the design needs a second kind of button, add a `data-*` attribute to `Button`, or add a primitive in its own folder.
+
+---
+
+## OK — What to report when a check finds nothing
+
+When a check finds nothing in code that could break it, record an OK finding:
+
+- Each child takes an id → "OK — N/N child components take an id"
+- Each state value goes to the style as a `data-*` attribute, and no style file has `${` → "OK — 0 `$`-props, 0 classes, 0 `${` in N style files"
+- Each word comes from the locale → "OK — 0 words in src/components, no file of text next to a component"
+- Each parent lists its children → "OK — no table of components"
+- No component file calls a hook that holds a value or runs an effect → "OK — 0 hooks of state or effect in src/components"
+- The JSX computes nothing → "OK — 0 `? :`, 0 conditions with two comparisons, 0 list computations in N component files"

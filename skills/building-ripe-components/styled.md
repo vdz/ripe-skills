@@ -1,312 +1,86 @@
-# Styled Components Reference
+# The Style File of a Component
 
 ## When to read this
-- Creating or extending a `.styled.tsx` file
-- Naming styled components (semantic `[Component][Role]` names)
-- Adding a design token, a client overlay or a theme
-- Adding a size/intent/state variant, or passing a computed value into CSS
-- A styled file has grown large and needs organising
-
-## Contents
-- File structure and imports
-- Naming conventions
-- Design tokens: `tokens.css`, the layer order, `GlobalStyle`, the theme class
-- Variants are `data-*` attributes
-- Continuous values are `--_` local properties
-- No interpolations in a styled file
-- Organizing large styled files
-
-## File Structure and Imports
-
-```typescript
-// ProductCard.styled.tsx
-import styled from 'styled-components';
-
-export const ProductCardWrapper = styled.article`...`;
-export const ProductCardName = styled.h3`...`;
-export const ProductCardPrice = styled.span`...`;
-export const ProductCardAddToCartButton = styled.button`...`;
-```
-
-Import into the component:
-```typescript
-// ProductCard.tsx
-import {
-	ProductCardWrapper,
-	ProductCardName,
-	ProductCardPrice,
-	ProductCardAddToCartButton,
-} from './ProductCard.styled';
-```
-
-## Naming Conventions
-
-Every styled element declared in a component's `<Component>.styled.tsx` is named `[Component][Role]`: the component's own name first, then the element's role. In `ProductCard.styled.tsx`: `ProductCardWrapper`, `ProductCardName`, `ProductCardPrice`, `ProductCardAddToCartButton`.
-
-The rule is mechanical: an agent never has to judge whether a word is "generic enough". Why:
-
-- **Styled elements arrive in the `.tsx` as named imports with no namespace.** A bare `Header` collides with every other file's `Header` and with shared-library names.
-- **Every name is unique across the app**, so a grep for it lands on one definition. Unique names are what search, auto-import, DevTools and test output show.
-- **The role part stays domain language, not implementation**: `ProductCardAddToCartButton`, not `ProductCardPrimaryButton`.
-
-Shared-library primitives exported from a barrel (`Label`, `Hint`, `Answers`, `Answer`, `StepHeader`) are not declared in a component's styled file, so they keep their own names. In the Two-Level Alias pattern, the local alias in `.styled.tsx` follows the rule: `export const DigitalTunerHeader = styled(StepHeader)``;`, and the return reads `<DigitalTunerHeader>`.
-
-| ❌ Bare | ✅ `[Component][Role]` |
-|-----------|------------|
-| `Container` | `CartWrapper` |
-| `Header` | `ProductPageHeader` |
-| `Button` | `ProductCardAddToCartButton` |
-| `Title` | `CartSectionTitle` |
-| `Row` | `CartItemRow` |
-| `Text` | `ProductCardDescription` |
-| `Icon` | `DeleteConfirmDialogCloseIcon` |
-| `Modal` | `DeleteConfirmDialogWrapper` |
-
-## Design Tokens: `tokens.css`, the Layer Order, `GlobalStyle`, the Theme Class
-
-Design tokens are CSS custom properties. Styled components read them with `var(--token)`. There is no JS theme object, no `ThemeProvider`, no `${({ theme }) => …}` — CSS variables sidestep the prop-interpolation problem entirely and show up in DevTools by name.
-
-### `assets/styles/tokens.css` is the foundation
-
-One file declares every token with its default value, on `:root`, inside the `tokens` layer. Two tiers: the design's published Figma variables first, under the names Figma gives them, then the semantic roles components consume, each an alias onto a primitive. **A component never names a colour; it names a role.**
-
-```css
-/* assets/styles/tokens.css — the first rule in the file, and the only place the order is declared */
-@layer reset, tokens, base, client, theme;
-
-@layer tokens {
-	:root {
-		/* ── Figma variables ── */
-		--primary-pearl-white: #f5f3ed;
-		--primary-black: #030015;
-		--primary-blue-500: #4040e8;
-		--greys-grey-500: #888888;
-
-		/* ── Semantic roles ── */
-		--color-background: var(--primary-pearl-white);
-		--color-ink: var(--primary-black);
-		--color-ink-muted: var(--greys-grey-500);
-		--color-accent: var(--primary-blue-500);
-		--space-8: 8px;
-		--text-16: 16px;
-	}
-}
-```
-
-Why the order statement lives here and not in `GlobalStyle`: a layer's position is fixed by the first stylesheet that names it, and Vite parses this file before styled-components injects anything. `GlobalStyle` imports `tokens.css` first, so the statement is always the first rule parsed.
-
-### `components/GlobalStyle` is the single entry point
-
-A `createGlobalStyle` component that imports every style file as a side effect (`tokens.css` first) and declares the reset and the base element rules, each in its layer. Rendered once, under the `Provider`, above the App root:
-
-```typescript
-// components/GlobalStyle/GlobalStyle.tsx
-import { createGlobalStyle } from 'styled-components';
-import '@/assets/styles/tokens.css';
-
-export const GlobalStyle = createGlobalStyle`
-	@layer reset {
-		*, *::before, *::after { box-sizing: border-box; }
-		* { margin: 0; }
-		html, body, #root { height: 100%; }
-		body { overscroll-behavior: none; touch-action: manipulation; }
-		img, picture, video, canvas, svg { display: block; max-width: 100%; }
-		input, button, textarea, select { font: inherit; }
-		p, h1, h2, h3 { overflow-wrap: break-word; }
-		h1, h2, h3 { text-wrap: balance; }
-		#root { isolation: isolate; }
-	}
-
-	@layer base {
-		body { font-family: var(--font-body); }
-	}
-`;
-```
-
-The reset is the modern one (Josh Comeau's), declared once, in the `reset` layer, and no universal rule beyond `box-sizing` and `margin`. Two lines are the app's, with a comment saying why in the real file: `overscroll-behavior: none` because the app owns the viewport in a WebView, and `touch-action: manipulation` because checks judge taps by coordinate and a double-tap zoom would move the target under the finger.
-
-The layers read bottom-up as "who wins": a `theme` file adjusts what the `client` file set, the client adjusts the foundation, `base` and `reset` sit under all of it — and styled-components output is unlayered, so a component beats every layer without a specificity fight.
-
-### Client and theme overlays only redeclare
-
-Two overlay axes, each a file that joins the `GlobalStyle` imports the day it exists:
-
-- `assets/styles/clients/<name>.css` — the `client` layer, fixed for the life of the app.
-- `assets/styles/themes/<name>.css` — the `theme` layer, hung off `.theme-<name>` on the App root, switchable at runtime.
-
-Both **may only redeclare tokens the foundation declares**. An invented token in an overlay is a declaration no component reads. The token-contract test (`assets/styles/__tests__/tokens.test.ts`) fails the build on: an undeclared token referenced anywhere in `src`, a layer order statement anywhere but the top of `tokens.css`, `GlobalStyle` importing another stylesheet before `tokens.css`, and an overlay declaring a token the foundation lacks.
-
-### The theme is store state, rendered as a class on the App root
-
-```typescript
-// store/ui/types.ts
-export interface UiState {
-	/** The theme in force, rendered as `theme-<name>` on the App root. */
-	theme: ThemeName;
-	/** One declared entry per application-wide dialog. */
-	dialogs: { clearCart: { show: boolean } };
-}
-
-// store/ui/ui.selectors.ts
-export const selectThemeClassName = (state: RootState): string => `theme-${state.ui.theme}`;
-
-// App.tsx
-<AppRoot className={themeClassName}>…</AppRoot>
-
-// App.styled.tsx — the root owns the ground and ink; body carries none
-export const AppRoot = styled.div`
-	height: 100%;
-	overflow-y: auto;
-	background: var(--color-background);
-	color: var(--color-ink);
-`;
-```
-
-Switching a theme is `dispatch(themeChanged({ theme }))`. No `document.documentElement.classList.toggle`, no `<html>` mutation from a component: the class is a projection of store state, so it is in devtools, in tests and in a persisted snapshot like everything else.
-
-### Using tokens in styled components
-
-```typescript
-// CoverageRing.styled.tsx — `--_size` is a local property the JSX sets through `LocalProperties`
-export const CoverageRingWrapper = styled.svg`
-	width: var(--_size);
-	height: var(--_size);
-`;
-
-/** The faded full circle the progress arc travels over: the ring's own colour, at under a quarter strength. */
-export const CoverageRingTrack = styled.circle`
-	fill: none;
-	stroke: var(--color-accent);
-	opacity: 0.24;
-`;
 
-export const CoverageRingTravelled = styled.circle`
-	fill: none;
-	stroke: var(--color-accent);
-	stroke-linecap: round;
-`;
-```
-
-No theme import. No interpolation. Pure CSS that happens to use variables.
+- A component needs a styled element, or a styled element needs a name.
+- A style needs a colour, a space or a text size.
+- An element must look different for a state: selected, online, loading.
+- A style needs a value that the component computes from the state, such as a width in percent.
+- The app needs a theme, or the tokens of a client.
 
-## Variants Are `data-*` Attributes
-
-A variant — size, intent, density, runtime state — is a `data-*` attribute on the element it styles. The JSX sets it; the styled component branches on it with an attribute selector. **No transient props, and no `className` assembly with a `cn()` helper either** — a class string built at render is a second variant vocabulary the styled file has to be read alongside.
-
-A class a library sets by itself is not a variant you assembled. React Router's `NavLink` adds `.active` and sets `aria-current="page"` on the active link: style it with either `&.active` or `&[aria-current="page"]`.
-
-```typescript
-// In .styled.tsx
-export const ActionBarButton = styled.button`
-	border: 0;
-	cursor: pointer;
-	transition: opacity 80ms;
-
-	/* Intent */
-	&[data-intent="primary"]   { background: var(--color-action);  color: var(--color-on-action); }
-	&[data-intent="secondary"] { background: var(--color-surface); color: var(--color-ink); }
-	&[data-intent="danger"]    { background: var(--color-fail);    color: var(--color-surface); }
-
-	/* Size */
-	&[data-size="sm"] { padding: var(--space-8) var(--space-12); font-size: var(--text-12); }
-	&[data-size="md"] { padding: var(--space-8) var(--space-16); font-size: var(--text-14); }
-
-	/* Runtime state — flips after mount */
-	&[data-loading="true"] { opacity: 0.7; pointer-events: none; }
-	&:disabled { opacity: 0.5; cursor: not-allowed; }
-`;
-
-// In the component — a value per attribute, read straight off props or a selector
-<ActionBarButton data-intent={intent} data-size={size} data-loading={isLoading} disabled={isDisabled}>
-	{label}
-</ActionBarButton>
-```
-
-Rules that keep this honest:
-
-- **The attribute is on the element it styles.** `&[data-variant="link"]` on the button, not `&[data-variant="link"] button` on a wrapper. An ancestor selector hides which element the variant belongs to and lets two children disagree about it.
-- **Boolean state is an attribute with a value.** React renders `data-loading={true}` as `data-loading="true"`; match on the value. Where a native state exists (`disabled`, `:checked`, `[aria-pressed="true"]`), use it — the accessibility tree and the styling then cannot disagree.
-- **A stable variant gets the same treatment.** A wordmark that is always large and always on dark is `<Wordmark data-size="l" data-on-dark="true" />`; there is no "set once" exception that reintroduces a prop.
-- **The attribute vocabulary is typed in `types.ts`** (`SkipVariant = "quiet" | "link" | "plain"`), so a misspelt variant fails the build rather than silently unstyling.
-
-## Continuous Values Are `--_` Local Properties
-
-A variant has a finite vocabulary. A percentage, a pixel count, a column count does not — and it still must not become an interpolation. It crosses into the styled file as an inline custom property whose name starts with `--_`, typed by `LocalProperties`:
-
-```typescript
-// assets/styles/localProperties.ts
-import type { CSSProperties } from 'react';
-
-export type LocalProperties = CSSProperties & {
-	[name: `--_${string}`]: string;
-};
-
-// OfferReviewStep.tsx
-const potentialStyle: LocalProperties = { "--_percent": `${potentialFraction * 100}%` };
-<OfferReviewStepPotentialFill style={potentialStyle} />
-
-// OfferReviewStep.styled.tsx — reads its extent from the property the component sets inline
-export const OfferReviewStepPotentialFill = styled.span`
-	display: block;
-	height: 100%;
-	width: clamp(0%, var(--_percent), 100%);
-	background: var(--color-emphasis);
-`;
-```
-
-The underscore marks the property as the component's own, not a design token: the token-contract test skips `--_` names when checking the foundation and instead checks that whatever a styled file reads, some component sets. One inline style object per element, built in SETUP, never an object literal in the JSX.
-
-## No Interpolations in a Styled File
-
-The two patterns above are the whole reason a `.styled.tsx` never needs `${`. Grep before a commit:
-
-```bash
-rg -n '\$\{' src/components --glob '*.styled.tsx'
-```
-
-Zero hits is the bar. Why:
-
-- **One stylesheet, every combination.** styled-components compiles a fresh class for every distinct interpolation result. Attribute selectors and custom properties are one stylesheet serving every size × intent × state across thousands of elements.
-- **The cascade stays visible.** DevTools show the attribute rule that won and the custom property it resolved; an interpolation shows as an opaque hash.
-- **The styled file is readable alone.** Every branch a component can be in is a selector in the file, not a function of props the reader must evaluate.
-- **Skinning is CSS.** A primitive whose variants are attributes and whose values are tokens ships in a shared library and re-skins through an overlay file, without a fork.
-
-## Organizing Large Styled Files
-
-When a styled file grows beyond ~80 lines, group with comments:
-
-```typescript
-// ProductPage.styled.tsx
-
-// ── Layout ─────────────────────────────────────────
-export const ProductPageWrapper = styled.main`...`;
-export const ProductPageContent = styled.div`...`;
-export const ProductPageSidebar = styled.aside`...`;
-
-// ── Product Header ──────────────────────────────────
-export const ProductPageHeader = styled.header`...`;
-export const ProductPageTitle = styled.h1`...`;
-export const ProductPageSubtitle = styled.p`...`;
-
-// ── Gallery ─────────────────────────────────────────
-export const ProductPageGalleryWrapper = styled.section`...`;
-export const ProductPageGalleryMainImage = styled.img`...`;
-export const ProductPageGalleryThumbnailRow = styled.div`...`;
-
-// ── Actions ─────────────────────────────────────────
-export const ProductPageAddToCartButton = styled.button`...`;
-export const ProductPageWishlistButton = styled.button`...`;
-```
-
-If a styled file passes ~150 lines, the component has a second responsibility: split the component rather than the styled file, each part with its own `.styled.tsx`:
-```
-ProductPage/
-├── ProductPage.tsx
-├── ProductPage.styled.tsx       # Layout and header only
-├── ProductGallery/
-│   ├── ProductGallery.tsx
-│   └── ProductGallery.styled.tsx
-└── ProductActions/
-    ├── ProductActions.tsx
-    └── ProductActions.styled.tsx
-```
+## Rules
+
+### Each styled element is named `[Component][Role]`
+
+**Why:** a styled element comes into the component file as a plain import. A name such as `Header` is in many files. A name with the component first is in one, and a search for it finds one declaration.
+**Rule:** each export of `<Component>.styled.tsx` starts with the name of the component, then says what the element is: `DeviceRowName`, `DevicesPageSearch`. The second part says what the element is for the user, and not how it looks: `DevicePageRename`, and not `DevicePagePrimaryButton`. A primitive keeps its own name: `Button`, `Message`.
+**Check:** `ORG-L-NAMING`
+**Code:** `examples/components/DeviceRow/DeviceRow.styled.tsx`.
+
+### The return has only styled elements and components
+
+**Why:** see why 3. A tag with a class says how the screen is made. A name says what the part is.
+**Rule:** the JSX of a component has no HTML tag and no `className`. Each element is an export of the style file, a primitive or a child component. All styles are in style files made with `styled-components`.
+**Check:** `COMPONENT-L-RAW-HTML`, `COMPONENT-H-TRANSIENT-PROP`
+**Code:** `examples/components/DevicesPage/DevicesPage.tsx` with `DevicesPage.styled.tsx`.
+
+### A style reads a token for each colour, space and text size
+
+**Why:** see why 5. A value in a style file is a value that a theme or a client cannot change.
+**Rule:** a style file names no colour. It reads `var(--color-ink)`, `var(--space-16)`, `var(--text-16)`: the roles of `src/assets/styles/tokens.css`. When the design needs a value that has no token, add the token to `tokens.css` first. The app has no theme object in JavaScript and no `ThemeProvider`.
+**Check:** `COMPONENT-H-STYLED-INTERPOLATION` — the search for `ThemeProvider`; `ripe-init` → `files/assets/styles/__tests__/tokens.test.ts` — "reads only tokens the foundation declares".
+**Code:** `files/components/Button/Button.styled.tsx`; `ripe-init` → `files/assets/styles/tokens.css`.
+
+### `tokens.css` declares each token and the order of the layers
+
+**Why:** the first style sheet that names a layer sets its place. The app reads `tokens.css` before `styled-components` adds a rule, so the order is always the same.
+**Rule:** `tokens.css` starts with the one statement of the order: `@layer reset, tokens, base, client, theme;`. It declares each token on `:root` in the `tokens` layer: first the values of the design under their own names, then the roles that the components read. `GlobalStyle` imports `tokens.css` before each other style sheet, and it holds the reset and the base rules, each in its layer. The style of a component is in no layer, so it wins over each layer.
+**Check:** `ripe-init` → `files/assets/styles/__tests__/tokens.test.ts` — "states the layer order once, as the first rule of tokens.css", "has GlobalStyle import tokens.css before any other stylesheet".
+**Code:** `ripe-init` → `files/assets/styles/tokens.css`; `files/components/GlobalStyle/GlobalStyle.tsx`.
+
+### A client or a theme only declares tokens again
+
+**Why:** a token that only an overlay declares is a token that no component reads.
+**Rule:** the tokens of a client are `src/assets/styles/clients/<name>.css`, in the `client` layer. The tokens of a theme are `src/assets/styles/themes/<name>.css`, in the `theme` layer, under the class `.theme-<name>`. Each of the two files declares only tokens that `tokens.css` has. `GlobalStyle` imports each of them after `tokens.css`.
+**Check:** `ripe-init` → `files/assets/styles/__tests__/tokens.test.ts` — "lets a client or theme overlay redeclare only foundation tokens".
+**Code:** no overlay file is shipped. The test above is shipped, and it reads each file of the two folders.
+
+### The theme is a value of the store, and a class on the root of the app
+
+**Why:** see why 2. A class that a component writes on `<html>` is a value that no selector reads and no snapshot holds.
+**Rule:** the theme is `ui.theme`. A selector gives the class `theme-<name>`, and the `App` component puts it on its root element. The user changes the theme with one action. No code writes to `document.documentElement`.
+**Check:** `building-ripe-store` → `examples/store/ui/__tests__/ui.reducer.test.ts` — the test of `themeChanged`.
+**Code:** `building-ripe-store` → `examples/store/ui/ui.selectors.ts` — `selectThemeClassName`; `examples/store/ui/ui.actions.ts` — `themeChanged`.
+
+### A `data-*` attribute shows a state value, for the style and for the test
+
+**Why:** see why 5. The attribute is on the page, so the style branches on it, a test reads it, and the developer tools show it. A prop of a styled element is a function that a reader must run.
+**Rule:** the component puts the value on the element that it changes: `data-online={online}`, `data-status={status}`. The style file branches with an attribute selector on that same element: `&[data-online="true"]`. A selector on a parent that styles a child is not permitted. React writes a boolean as `"true"` or `"false"`, and the selector names the value. Where HTML has the state, use it: `disabled`, `:checked`. A styled element takes no prop for a style (`$active`, `$size`), and no code builds a `className`.
+**Check:** `COMPONENT-H-TRANSIENT-PROP`; `examples/components/DeviceRow/__tests__/DeviceRow.test.tsx` — the test reads `data-online`.
+**Code:** `examples/components/DeviceRow/DeviceRow.tsx` with `DeviceRow.styled.tsx`; `building-ripe-flows` → `examples/components/PhotoStep/PhotoStep.tsx` — `data-preview`.
+
+### A value with no fixed set of names is a `--_` local property
+
+**Why:** a percent or a count has no list of names for an attribute selector. An interpolation would make a new class for each value.
+**Rule:** the component sets one inline `style` on the element, with a property whose name starts with `--_`. The object has the type `LocalProperties`, and its value comes from a selector. The style file reads the property: `width: var(--_percent)`. A `--_` name is not a token, and `tokens.css` does not declare it.
+**Check:** `COMPONENT-H-STYLED-INTERPOLATION`; `ripe-init` → `files/assets/styles/__tests__/tokens.test.ts` — "sets every --_ local property a styled file reads".
+**Code:** `examples/components/DeviceRow/DeviceRow.tsx` and `DeviceRow.styled.tsx` — the dot reads `--_seen`, which the row sets from `selectSeenOpacity`; `ripe-init` → `files/assets/styles/localProperties.ts`.
+
+### A style file has no `${`
+
+**Why:** see why 5. An attribute selector and a property are one style sheet for each state of the element. An interpolation is a function for each render, and the developer tools show its result as a class with no name.
+**Rule:** no `.styled.tsx` file has `${`. A state with a fixed set of names is a `data-*` attribute. Any other value is a `--_` local property. A colour, a space or a text size is a token.
+**Check:** `COMPONENT-H-STYLED-INTERPOLATION`
+**Code:** each `.styled.tsx` file of `examples/components/`.
+
+### An element that the user can tap shows a pointer
+
+**Why:** an element that dispatches on a tap must look as if it does.
+**Rule:** the style of each element with an `onClick` has `cursor: pointer`. The shipped `Button` has it.
+**Check:** `COMPONENT-H-NO-HANDLER` — read the style of each result.
+**Code:** `files/components/Button/Button.styled.tsx`.
+
+## Next
+
+- The component file: [patterns.md](patterns.md).
+- The test reads the `data-*` attributes: [building-ripe-tests → component-tests.md](../building-ripe-tests/component-tests.md#a-component-test-reads-a-state-value-from-a-data--attribute).

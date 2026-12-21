@@ -1,298 +1,61 @@
-# Component Tests Reference
+# Component Tests
 
 ## When to read this
-- Writing the first test for a component
-- Asserting a component dispatches the right action on user interaction
-- Asserting a component reflects state changes
-- Testing form inputs, selects, or any other interactive element
-
-## Contents
-- Setup (jsdom + Provider + harness)
-- The three idioms
-- Picking the right input event
-- Queries — what to use when
-- What NOT to do
 
-## Setup
-
-Component tests need a DOM and a Provider. Annotate the file and wrap with the harness store:
-
-```typescript
-// @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { Provider } from 'react-redux';
-import { makeTestHarness, type TestHarness } from '@/store/__tests__/makeTestHarness';
-import { Toast } from '../Toast';
+- A component needs its first test.
+- A test must assert the action that a tap dispatches.
+- A test must assert what a component shows for a state.
+- A journey needs a test that walks its steps on the screen.
 
-function renderToast(harness: TestHarness) {
-	return render(
-		<Provider store={harness.store}>
-			<Toast />
-		</Provider>,
-	);
-}
+A component test has one of two kinds. A plain component test renders one component and stops at the dispatch. A journey test renders the journey and walks its steps with the real listeners. The general rules of a test, such as the harness, the mocks and the waits, are in [writing-a-test.md](writing-a-test.md).
 
-describe('Toast', () => {
-	afterEach(cleanup);
-	// ...
-});
-```
-
-`cleanup` between tests is mandatory when the same component is rendered multiple times — React Testing Library accumulates DOM otherwise.
+## Rules
 
-If the component is route-aware (`useParams`, `useNavigate`), wrap in a `MemoryRouter` too:
+### Only a `.tsx` test file has the jsdom line
 
-```typescript
-import { MemoryRouter } from 'react-router-dom';
+**Why:** a test that renders needs a page, and a test that does not render is faster with no page.
+**Rule:** the first line of each `.tsx` test file is `// @vitest-environment jsdom`. A `.ts` test file has no environment line. The `afterEach` of each `.tsx` test file calls `cleanup`.
+**Check:** `TEST-L-JSDOM-OUTSIDE-TSX`; `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — the first line and `afterEach(cleanup)`.
+**Code:** `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — the lines before the helper `show`.
 
-render(
-	<Provider store={harness.store}>
-		<MemoryRouter initialEntries={['/demos/abc']}>
-			<DemoDetail />
-		</MemoryRouter>
-	</Provider>,
-);
-```
+### A component test renders over the harness store, and gives the state with `preloadedState`
 
-## The Three Idioms
+**Why:** see why 1. A component reads the state with the selectors of the app. A test that gives props or a mocked selector proves a different component.
+**Rule:** the test makes the store with `makeTestHarness(listeners, { preloadedState })` and renders the component inside `<Provider store={harness.store}>`. The state of a journey step comes from `flowsWith`: [building-ripe-flows → flow-tests.md](../building-ripe-flows/flow-tests.md#a-test-that-starts-in-the-middle-of-a-run-uses-flowswith). A helper of the test file renders and returns the harness. A change of the state after the render is a dispatch inside `act`.
+**Check:** `TEST-M-HAND-ROLLED-STORE`; `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — "the preview is taken off the video when the run leaves the step".
+**Code:** `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — the helper `show`.
 
-### 1. Renders empty when state is empty
-
-```typescript
-it('renders nothing when no toasts in state', () => {
-	const harness = makeTestHarness();
-	const { container } = renderToast(harness);
-	expect(container).toBeEmptyDOMElement();
-});
-```
-
-### 2. Reflects state populated via dispatch
-
-Set up state by dispatching real actions through the harness — never construct state inline.
-
-```typescript
-it('shows the toast message after pushToast dispatched', () => {
-	const harness = makeTestHarness();
-	harness.store.dispatch(pushToast({
-		toast: { id: 't1', kind: 'success', message: 'Saved' },
-	}));
-
-	renderToast(harness);
-
-	expect(screen.getByText('Saved')).toBeInTheDocument();
-});
-```
-
-State setup via real actions exercises the reducer too, so test failures point at the right layer (component vs reducer).
-
-### 3. User action dispatches the expected action
-
-The most important shape. Assert what the component dispatches, not what the listener does next.
-
-```typescript
-it('dispatches dismissToast when the user clicks Dismiss', async () => {
-	const harness = makeTestHarness();
-	harness.store.dispatch(pushToast({
-		toast: { id: 't1', kind: 'info', message: 'Hi' },
-	}));
-
-	renderToast(harness);
-
-	const user = userEvent.setup();
-	await user.click(screen.getByRole('button', { name: 'Dismiss' }));
-
-	const dismiss = harness.dispatched.find((a) => a.type === 'ui/dismissToast');
-	expect(dismiss).toMatchObject({ payload: { id: 't1' } });
-});
-```
-
-The listener that handles `ui/dismissToast` is the listener test's problem. Component tests stop at "the right action was dispatched with the right payload."
-
-## Picking the Right Input Event
-
-| Element / interaction | Use |
-|---|---|
-| Button click | `userEvent.click(...)` |
-| Typing into input | `userEvent.type(input, 'value')` |
-| `<select>` change | `fireEvent.change(select, { target: { value: 'x' } })` |
-| Keyboard shortcut | `userEvent.keyboard('{Escape}')` |
-| File drop | `fireEvent.drop(dropZone, { dataTransfer: { files: [...] } })` |
-
-**The `<select>` exception:** in jsdom, `userEvent.selectOptions` is finicky. `fireEvent.change` with `{ target: { value } }` works cleanly:
+### A component test finds an element with `getByTestId`, and taps with `fireEvent`
 
-```typescript
-import { fireEvent } from '@testing-library/react';
+**Why:** a `data-testid` stays the same when the text, the language or the markup changes. One tap is one event, and the component sends one action for it.
+**Rule:** each element that a test finds has a `data-testid` with the name of the component in kebab case and the part: `photo-step-take`. The test finds it with `screen.getByTestId`, and asserts that it is not there with `screen.queryByTestId(...)` and `.not.toBeInTheDocument()`. A tap is `fireEvent.click(...)`. The test does not use `@testing-library/user-event`.
+**Check:** `TEST-L-USER-EVENT`; `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — `"Take photo" dispatches the one named request`.
+**Code:** `building-ripe-flows` → `examples/components/UpdateStep/__tests__/UpdateStep.test.tsx`.
 
-it('dispatches setSort when the user picks an option', () => {
-	const harness = makeTestHarness();
-	renderCatalogue(harness);
+### A component test reads a state value from a `data-*` attribute
 
-	fireEvent.change(screen.getByRole('combobox', { name: 'Sort' }), {
-		target: { value: 'name-asc' },
-	});
+**Why:** a `data-*` attribute shows a state value for the style and for the test. The test reads the value that the component shows, and not a class name or a style.
+**Rule:** a component puts each state value that its style needs on a `data-*` attribute: [building-ripe-components → styled.md](../building-ripe-components/styled.md#a-data--attribute-shows-a-state-value-for-the-style-and-for-the-test). The test asserts the value with `toHaveAttribute('data-<name>', '<value>')`. The test does not assert a class name or a style.
+**Check:** `building-ripe-flows` → `examples/components/TriageStep/__tests__/TriageStep.test.tsx` — "marks the symptom of the last run, and no other".
+**Code:** `building-ripe-flows` → `examples/components/BatteryStep/__tests__/BatteryStep.test.tsx` — `data-screen`.
 
-	const setSort = harness.dispatched.find((a) => a.type === 'demos/setSort');
-	expect(setSort).toMatchObject({ payload: { sort: 'name-asc' } });
-});
-```
+### A plain component test stops at the dispatch, and is next to its component
 
-`userEvent.setup()` is only needed when the test also has other interactions.
+**Why:** see why 1. The component only shows the state and sends an action. The listener decides what the action does, and the listener test proves it.
+**Rule:** the test is `src/components/<Component>/__tests__/<Component>.test.tsx`. Its harness has no listeners. For each tap, the test asserts the whole list of dispatched actions: `expect(harness.dispatched).toEqual([<action>])`. For each state, the test asserts what the component shows. A journey step test has the same form: [building-ripe-flows → flow-tests.md](../building-ripe-flows/flow-tests.md#a-step-component-test-asserts-one-action-for-each-tap).
+**Check:** `building-ripe-flows` → `examples/components/CameraPermissionStep/__tests__/CameraPermissionStep.test.tsx` — `a blocked gate shows "Check again", and the tap dispatches the one named request`.
+**Code:** `building-ripe-components` → `examples/components/DevicePage/__tests__/DevicePage.test.tsx`; `examples/components/DevicesPage/__tests__/DevicesPage.test.tsx`.
 
-## Turning a Journey Knob for One Test
+### A journey test walks the steps with the real listeners, in one file for each journey
 
-A component that reads a parameter — a timeout, the skip flag, a check's window — is tested at the shipped values by default, with single tests turning the one knob they exercise. The parameters are the reducer's defaults, so a knob is turned the way the app itself is overridden: a partial state handed to the harness as `preloadedState`. Nothing is mocked; `@/config` is environment and is never mocked for this.
+**Why:** see why 1. The steps, the brain and the engine work together only on the screen. A test of each part alone passes while the user cannot go from one step to the next.
+**Rule:** the file is `src/components/__tests__/<journey>.test.tsx`. It has one walk: a `describe` with the name of the journey component and one `it`. The harness has the real listener arrays of the journey and of its children. The test mocks only the `api/` files, the monitoring module and the service module that a step attaches. Each tap and its wait are in one `act`: `await act(async () => { fireEvent.click(...); await settle(); })`. After each tap, the test asserts the step that shows and the step that does not show.
+**Check:** `building-ripe-flows` → `examples/components/__tests__/troubleshootJourney.test.tsx` — "walks the storage path through the cleanup child flow to the summary".
+**Code:** `building-ripe-flows` → `examples/components/__tests__/captureJourney.test.tsx` — "walks the journey from the first step to the result".
 
-Illustrative: `diagnostics.test-utils` is the trade-in app's own helper; in another project, build the preloaded branch the same way from that branch's reducer defaults.
+### A component test replaces the service module that the component attaches to the page
 
-```typescript
-import { diagnosticsWith, shippedParams } from '@/store/diagnostics/__tests__/diagnostics.test-utils';
-
-/** Render the check with the diagnostics branch folded from `actions`, the listener wired. */
-function renderWith(actions: UnknownAction[], { diagnostics = initialState }: RenderOptions = {}): TestHarness {
-	const preloadedState: Partial<RootState> = {
-		flows: flowsAt(STEP),
-		diagnostics: actions.reduce(diagnosticsReducer, diagnostics),
-	};
-	const harness = makeTestHarness(touchscreenListener, { preloadedState });
-	render(<Provider store={harness.store}><Touchscreen flowId={FLOW} step={STEP} /></Provider>);
-	return harness;
-}
-
-it('offers the skip only when the journey allows it', () => {
-	renderWith(running(), { diagnostics: diagnosticsWith({ allowTestSkip: true }) });
-	expect(screen.getByRole('button', { name: 'Retry later' })).toBeInTheDocument();
-});
-
-it('freezes the grid when the window closes', () => {
-	const { windowMs } = shippedParams('touchscreen', 'touchscreen');   // assert against the shipped value, never a copy of it
-	renderWith(running(), { diagnostics: diagnosticsWith({ params: { touchscreen: { windowMs: 1_000 } } }) });
-	// …
-});
-```
-
-```typescript
-// src/store/diagnostics/__tests__/diagnostics.test-utils.ts (shape)
-/** What a test may turn on the diagnostics branch. Everything else stays as shipped. */
-export interface DiagnosticsOverrides {
-	allowTestSkip?: boolean;
-	sharedTimeoutMs?: number;
-	params?: { touchscreen?: Partial<TouchscreenCheckParams>; cameraBack?: Partial<CameraCheckParams>; /* … */ };
-}
-
-/** The diagnostics branch as shipped, with a few knobs turned — `preloadedState.diagnostics`. */
-export function diagnosticsWith(overrides: DiagnosticsOverrides): DiagnosticsState { /* spreads initialState, merges each params record */ }
-
-/** The parameters a check ships with, narrowed to the kind the caller expects; throws on the wrong kind. */
-export function shippedParams<K extends CheckParams['kind']>(id: CheckId, kind: K): Extract<CheckParams, { kind: K }> { /* … */ }
-```
-
-The helper lives under `store/diagnostics/__tests__/` because it is the branch's seam, not the component's: a listener test preloads the same `diagnosticsWith(...)` into `makeTestHarness`. Nothing needs undoing per test — every test builds its own store from its own preloaded state. A `vi.mock('@/config')` in a component test is a smell: the component is reading something that should be on the store.
-
-## Queries — What to Use When
-
-Order of preference:
-
-1. **`getByRole`** — accessible queries; closest to how a screen reader sees the component.
-   ```typescript
-   screen.getByRole('button', { name: 'Save' });
-   screen.getByRole('textbox', { name: 'Demo name' });
-   screen.getByRole('combobox', { name: 'Sort' });
-   ```
-
-2. **`getByText`** — for visible content where role is ambiguous.
-   ```typescript
-   screen.getByText('Saved');
-   screen.getByText(/upload complete/i);
-   ```
-
-3. **`getByLabelText`** — for form fields associated with a `<label>`.
-   ```typescript
-   screen.getByLabelText('Demo name');
-   ```
-
-4. **`getByTestId`** — last resort, only for **variant markers** that have no semantic equivalent (e.g., a toast kind that's purely visual).
-   ```typescript
-   screen.getByTestId('toast-success');
-   ```
-
-Never use `getByTestId` to find elements that could be found by role / text / label. The audit may not flag this (it's hard to detect), but it's a tell of testing-implementation rather than behaviour.
-
-## What NOT to Do
-
-### Don't assert on internal state or hook return values
-
-```typescript
-// ❌ Wrong — internal component state
-const { result } = renderHook(() => useSomething());
-expect(result.current.draftValue).toBe('x');
-
-// ✅ Right — the visible effect of that state
-expect(screen.getByDisplayValue('x')).toBeInTheDocument();
-```
-
-### Don't assert on styled-component class names
-
-```typescript
-// ❌ Wrong — coupled to implementation
-expect(button.className).toMatch(/styled-class-hash-abc123/);
-
-// ❌ Also wrong — there is no className variant API to assert on
-expect(button).toHaveClass('primary');
-
-// ✅ Right — assert behaviour, visible attributes, or the data-* variant the component declares
-expect(button).toBeDisabled();
-expect(button).toHaveAccessibleName('Save');
-expect(screen.getByTestId('flow-host')).toHaveAttribute('data-status', 'active');
-expect(skip).toHaveAttribute('data-variant', 'link');
-```
-
-Variants are `data-*` attributes (see [building-ripe-components → styled.md](../building-ripe-components/styled.md#variants-are-data--attributes)), so a variant assertion is an attribute assertion. The audit's `TEST-L-IMPLEMENTATION-LEAK` flags imports beyond the component's public API; class-name assertions are the JSX equivalent.
-
-### Don't assert on the listener's downstream effect
-
-```typescript
-// ❌ Wrong — that's the listener test's job
-await user.click(screen.getByRole('button', { name: 'Submit' }));
-await vi.waitFor(() => expect(harness.store.getState().orders.byId['x']).toBeDefined());
-
-// ✅ Right — the component's contract is "did it dispatch?"
-await user.click(screen.getByRole('button', { name: 'Submit' }));
-expect(harness.dispatched.find((a) => a.type === 'orders/submitOrder')).toBeDefined();
-```
-
-The listener test (`__tests__/orders.listener.test.ts`) covers what happens after `submitOrder` fires. The component test ends at the dispatch.
-
-### Don't render without `<Provider>` and the harness store
-
-```typescript
-// ❌ Wrong — bypasses the store; useAppSelector throws
-render(<Toast />);
-
-// ❌ Wrong — inline store
-render(
-	<Provider store={configureStore({ reducer: { ui: uiReducer } })}>
-		<Toast />
-	</Provider>,
-);
-
-// ✅ Right — harness store
-const harness = makeTestHarness();
-render(<Provider store={harness.store}><Toast /></Provider>);
-```
-
-The audit's `TEST-M-HAND-ROLLED-STORE` flags the second pattern.
-
-## File Location
-
-```
-src/components/<Component>/__tests__/<Component>.test.tsx
-```
-
-Inside the component's folder, in `__tests__/`. Imports use `../<file>`:
-
-```typescript
-import { Toast } from '../Toast';
-import { Toast as ToastInternal } from '../Toast/Toast';   // if needed
-```
+**Why:** see why 2. A component that attaches a device to an element calls a service module, and the test environment has no device.
+**Rule:** the component gives the function of the service module to the shipped hook `useStartOnActivation`: [building-ripe-components → patterns.md](../building-ripe-components/patterns.md#an-attach-to-the-dom-goes-through-a-shipped-hook). The test mocks that module with `vi.mock('@/lib/modules/<module>', () => ({ <name>: vi.fn() }))`, gives the detach function with `mockReturnValue`, and asserts the element that the component attached and the detach when the step goes.
+**Check:** `TEST-M-MOCK-INSIDE-APP`; `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — "the open camera is attached to the video one time".
+**Code:** `building-ripe-flows` → `examples/components/PhotoStep/__tests__/PhotoStep.test.tsx` — the mock of `@/lib/modules/camera`, and "the preview is taken off the video when the run leaves the step".

@@ -9,7 +9,7 @@
 ## Contents
 - What renovation is (and isn't)
 - The Stage-1 loop
-- Per-dimension step resolution at `flowStart`
+- Per-dimension steps: declare the union, the brain skips
 - The skip-predicate inversion — absorb it exactly once
 - User-skip vs gate-skip — different verdicts
 - Reproduce quirks on purpose
@@ -20,38 +20,37 @@
 
 ## What Renovation Is (and Isn't)
 
-Renovation is still *building a flow* — everything in [creating-a-flow.md](creating-a-flow.md) and the ADRs applies. The extra discipline is twofold:
+Renovation is still *building a flow* — every rule of [creating-a-flow.md](creating-a-flow.md) and of the other guides applies. The extra discipline is twofold:
 
-1. **The legacy config document is a research instrument, not a runtime dependency.** You transcribe its rules into code; the running app fetches no flow document (ADR-0005, config-divorced flow-in-code). Every `flows/eligibility` reference left in source is a provenance *comment*, never a fetch.
+1. **The legacy config document is a research instrument, not a runtime dependency.** You transcribe its rules into code; the running app fetches no flow document. Every `flows/eligibility` reference left in source is a provenance *comment*, never a fetch.
 2. **Stage 1 preserves observable behaviour exactly.** Product changes — however tempting — are Stage 2 and deferred. Stage 1's only promise is parity.
 
 ## The Stage-1 Loop
 
-1. **Reverse-engineer the legacy flow into a human-readable behaviour map.** Steps in order, every gate/skip/fail rule, per-OS or per-dimension variations, the terminal outcomes. This is [Step 0](creating-a-flow.md#step-0-the-journey-is-a-human-decision), recovered from code instead of designed.
-2. **Transcribe every config rule into code** — the step list into the flow's literal entry in `flows.reducer.ts`, the gating/branching/fail-semantics into the listener + pure `lib/utils/<feature>/*.ts`. A rules module opens with a header such as "transcribed VERBATIM from the prod `flows/eligibility` config" (`[contract-only]`) — that's the standard.
+1. **Reverse-engineer the legacy flow into a human-readable behaviour map.** Steps in order, every gate/skip/fail rule, per-OS or per-dimension variations, the terminal outcomes. This is [Step 0](creating-a-flow.md#step-0--agree-the-journey-with-the-owner), recovered from code instead of designed.
+2. **Transcribe every config rule into code** — the step list into the flow's literal entry in `flows.reducer.ts`, the gating/branching/fail-semantics into the listener + pure `lib/utils/<feature>/*.ts`. A rules module opens with a header such as "transcribed VERBATIM from the prod `flows/eligibility` config" — that's the standard.
 3. **Reproduce quirks on purpose** (section below). A future reader must not "fix" them in Stage 1 — leave a comment citing the parity requirement.
 4. **Verify behaviour parity** step-by-step against the legacy app, then keep a decision trail (see the `show-me-your-work` skill) so a reviewer can trust the reproduction.
 
-## Per-Dimension Step Resolution at `flowStart`
+## Per-Dimension Steps: Declare the Union, the Brain Skips
 
-Legacy config services overlay steps per device dimension (OS, model). In code: hold the **union** of variant steps in the flow's declared `steps` and drop the wrong variant when the flow starts.
+Legacy config services overlay steps per device dimension (OS, model). In code: declare the **union** of the variant steps in `flows.reducer.ts`, and let the brain pass over the wrong variant.
 
 ```typescript
-// [contract-only] union in the definition, resolved at start
-export function resolveEligibilitySteps(deviceOs: DeviceOs): string[] {
-	const droppedTwin = deviceOs === 'ios' ? FRP_TWIN : FMIP_TWIN;
-	return eligibility.steps.filter((step) => step !== droppedTwin);
+// a sketch: the skip, as a pure function that the brain calls
+export function skipsStep(step: string, deviceOs: DeviceOs): boolean {
+	return step === (deviceOs === 'ios' ? FRP_TWIN : FMIP_TWIN);
 }
 ```
 
-The declared list carries both account-lock twins (`FmipQuestion` / `FrpQuestion`); resolution drops one, yielding the legacy 12-step run list. Both start paths (the boot pipeline and the route-mount backup) resolve identically — a divergence there is a parity bug. This requires a `flowStart` that accepts a resolved `steps` payload; an engine without one gets that added first.
+The declared list carries both account-lock twins (`FmipQuestion` / `FrpQuestion`). The decision function of the brain ([the-brain-listener.md → A decision is a pure function](the-brain-listener.md#a-decision-is-a-pure-function)) passes over the step that `skipsStep` names, so a run shows the legacy 12 steps. The engine is not changed: `flowStart` takes no step list.
 
 ## The Skip-Predicate Inversion — Absorb It Exactly Once
 
 If the legacy dialect uses an object predicate whose **truth means skip**, invert it in one place. Absorbing the inversion twice silently re-flips it.
 
 ```typescript
-// [contract-only] the single inversion
+// a sketch: the single inversion
 export function shouldRunStep(rule, context): boolean {
 	const predicate = rule.predicate;
 	if (!predicate) return true;
@@ -104,16 +103,16 @@ export const batteryPasses = (reading: BatteryReading): boolean => {
 
 Renovated steps often front real probes (battery stats, OTAC, IMEI checks). Two patterns are load-bearing:
 
-- **A synchronous in-flight lock + re-check-after-await triad.** The recorded-verdict guard alone leaves a pre-await double-dispatch window; hold a closure lock (`batteryCheckInFlight`), and after *every* `await` re-check: status still active? still the current step? verdict not already recorded? (the triad runs twice, after the probe and again after the success-animation hold.) The general rule is in [the-brain-listener.md → async intake](the-brain-listener.md#async-intake-on-entry).
+- **A stored in-flight flag, and `onStep` after every `await`.** The recorded-verdict check alone leaves a window for a second tap before the first `await`. The request stores a flag in the data of its step before the work and returns while the flag is set. After *every* `await` the effect asks `onStep` again and checks that the verdict is not recorded (after the probe, and again after the success-animation hold). The rules: [the-brain-listener.md → A second tap does nothing while the work is in flight](the-brain-listener.md#a-second-tap-does-nothing-while-the-work-is-in-flight) and [→ A listener asks `onStep` again after each `await`](the-brain-listener.md#a-listener-asks-onstep-again-after-each-await).
 - **Distinguish "check failed" from "check negative".** An IMEI-blacklist *lookup error* records a retryable non-terminal reason; a *real* blacklist hit is terminal. Collapsing them turns an outage into a rejection.
 
 ## Quick Verification
 
 - [ ] The behaviour map exists in writing and the owner signed off on it
 - [ ] Every legacy rule is transcribed into a pure `lib/utils/<feature>/` function; the app fetches no flow document
-- [ ] The flow's declared `steps` hold the union of variant steps; one resolver drops variants at `flowStart`, used by *every* start path
+- [ ] The flow's declared `steps` hold the union of variant steps; one pure function names the variant to skip, and the brain calls it
 - [ ] The skip-when-true inversion is absorbed exactly once
 - [ ] User-skip and gate-skip produce distinct verdict shapes with the intended pricing/outcome fold
 - [ ] Every reproduced quirk carries a comment citing the parity requirement
-- [ ] Async listeners hold an in-flight lock and re-check flow state after every `await`
+- [ ] Async listeners store an in-flight flag and ask `onStep` after every `await`
 - [ ] Parity verified step-by-step against the legacy app, with a decision trail

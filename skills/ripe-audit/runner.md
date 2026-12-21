@@ -34,6 +34,16 @@ For each check:
 
 Also capture **verified compliant** items — when a check finds no hits in code that COULD have had them (e.g. there are reducers, but none have business-decision `if`s), that's an OK finding worth recording.
 
+### Observe uniformity
+
+Run the script from the root of the project. `$RIPE` is the folder that holds the Ripe skills: the parent of the folder of this skill.
+
+```
+node "$RIPE/ripe-audit/scripts/uniformity.mjs" .
+```
+
+Put its output in the report as one plain block, below the OK section, with the title "Uniformity (observed, not graded)". An outlier is not a finding and has no severity. Uniformity is a by-product of a simple architecture: the report shows it, and no decision depends on it.
+
 ## 4. Compose the report
 
 - Use `report-template.html` as the skeleton.

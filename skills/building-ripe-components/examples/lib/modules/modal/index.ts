@@ -1,0 +1,1 @@
+export { openModal } from './modal';

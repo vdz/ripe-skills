@@ -1,148 +1,239 @@
 # Tests Checklist — against `building-ripe-tests`
 
-Test-quality drift. The existing `ORG-M-TEST-COLOCATION` in `organisation.md` stays where it is (structural concern); this file covers Ripe-test idiom drift.
+The form of the tests. `ORG-M-TEST-COLOCATION` in `organisation.md` checks the place of a test file. This file checks what a test does.
+
+Each search runs from the root of the project. The shipped tests of `ripe-init`, `building-ripe-store` and `building-ripe-flows` give no hit.
 
 ---
 
-## TEST-M-REDUCER-NO-TESTS — Branch has a reducer but no reducer test file
+## TEST-M-REDUCER-NO-TESTS — A reducer has no test
 
-**Rule source:** building-ripe-tests/SKILL.md workflow checklist
+**Rule source:** building-ripe-tests/kinds-of-test.md → "A reducer test calls the reducer with a state and an action, and reads the state"
 **Severity:** M
-**Heuristic:** for each `src/store/<branch>/<branch>.reducer.ts`, assert `src/store/<branch>/__tests__/<branch>.reducer.test.ts` exists.
+**Heuristics:** for each reducer file, a test file in the `__tests__/` folder next to it must import it.
 ```bash
-for f in src/store/*/[a-z]*.reducer.ts; do
-  branch=$(basename "$f" .reducer.ts)
-  dir=$(dirname "$f")
-  test_file="$dir/__tests__/$branch.reducer.test.ts"
-  [ -f "$test_file" ] || echo "MISSING: $test_file"
+for f in src/store/*/*.reducer.ts; do
+  base=$(basename "$f" .ts); dir=$(dirname "$f")
+  rg -q "from '\.\./$base'" "$dir/__tests__" 2>/dev/null || echo "NO TEST: $f"
 done
 ```
-**False positives:** branches that legitimately have no reducer (rare — usually router-only or computed-only branches).
-**Fix template:** scaffold `__tests__/<branch>.reducer.test.ts` with the default-state idiom + one transition per action. See building-ripe-tests/reducer-tests.md.
+**False positives:** the engine files that `building-ripe-flows` ships in `src/store/flows/`. Their tests are in that skill, not in the project.
+**Fix template:** add `src/store/<feature>/__tests__/<feature>.reducer.test.ts`. Copy `building-ripe-store` → `examples/store/devices/__tests__/devices.reducer.test.ts`: one test of the initial state, and one test for each case.
 
 ---
 
-## TEST-M-LISTENER-NO-TESTS — Branch has a non-empty listener but no listener test file
+## TEST-M-LISTENER-NO-TESTS — A listener file has no test
 
-**Rule source:** building-ripe-tests/SKILL.md workflow checklist
+**Rule source:** building-ripe-tests/kinds-of-test.md → "A listener test dispatches an action into the harness, and reads the state, the actions and the mocks"
 **Severity:** M
-**Heuristic:** for each `src/store/<branch>/<branch>.listener.ts` whose default export `listener` array has length > 0, assert `src/store/<branch>/__tests__/<branch>.listener.test.ts` exists.
+**Heuristics:** for each listener file, a test file in the `__tests__/` folder next to it must import it. The test file can have the name of the feature or of a part: `<feature>.listener.test.ts`, `<feature>.<part>.test.ts`.
 ```bash
-rg -l 'export const listener\s*:\s*Listener\[\]' src/store
-# for each, check the corresponding __tests__/<branch>.listener.test.ts
-# a concern file store/<branch>/listeners/<concern>.listener.ts needs __tests__/<branch>.listener.<concern>.test.ts (or <concern>.test.ts)
+for f in src/store/*/*.listener.ts; do
+  base=$(basename "$f" .ts); dir=$(dirname "$f")
+  rg -q "from '\.\./$base'" "$dir/__tests__" 2>/dev/null || echo "NO TEST: $f"
+done
 ```
-**False positives:** branches with `listener: Listener[] = []` (no listeners registered yet — still in development).
-**Fix template:** scaffold `__tests__/<branch>.listener.test.ts` with the 4-line skeleton: `vi.resetModules()` → dynamic import → `makeTestHarness(listener)` → dispatch + `vi.waitFor`. See building-ripe-tests/listener-tests.md.
+**False positives:** a listener file with `export const listener: Listener[] = []`. The engine files that `building-ripe-flows` ships in `src/store/flows/`.
+**Fix template:** add `src/store/<feature>/__tests__/<feature>.listener.test.ts`. Copy `building-ripe-store` → `examples/store/devices/__tests__/devices.listener.test.ts`: the `vi.mock` lines, the `beforeEach`, the helper `start`, and one group for each entry.
 
 ---
 
-## TEST-M-HAND-ROLLED-STORE — Test constructs `configureStore` directly
+## TEST-M-HAND-ROLLED-STORE — A test makes its own store
 
-**Rule source:** building-ripe-tests/SKILL.md "The Harness" — "never hand-roll a store in a test"
-**Severity:** M
-**Heuristic:**
-```bash
-rg -n "configureStore\(" src --type ts | rg -v 'src/store/store\.ts|src/store/__tests__/makeTestHarness\.ts'
-rg -n "combineReducers\(|reducer:\s*\{" src --glob '**/__tests__/**'   # a harness with its own reducer map has drifted from the app
-```
-**False positives:** none expected. If the harness genuinely doesn't fit, grow the harness rather than bypass it. A second harness (a carried-over `makeStore` from a library) is the finding, not a false positive.
-**Fix template:** replace the inline `configureStore({...})` with `makeTestHarness(listenerArray, { preloadedState })` from `@/store/__tests__/makeTestHarness`; the harness must import the app's `reducer` map and register through the app's `registerListener`.
-
----
-
-## TEST-M-CAST-DOUBLE — Test double built with a cast
-
-**Rule source:** building-ripe-tests/SKILL.md → "Typed Test Doubles"
+**Rule source:** building-ripe-tests/writing-a-test.md → "A test makes its store with the shipped `makeTestHarness`"
 **Severity:** M
 **Heuristics:**
 ```bash
-rg -n 'as unknown as|as any|as never|\(globalThis\.window as|\(window as' src --glob '**/__tests__/**'
+rg -n "configureStore\(|combineReducers\(|reducer:\s*\{" src --glob '**/__tests__/**' | rg -v 'src/store/__tests__/makeTestHarness\.ts'
+cmp src/store/__tests__/makeTestHarness.ts <path-to-ripe-skills>/skills/building-ripe-tests/files/store/__tests__/makeTestHarness.ts
+```
+**False positives:** none. A second harness, or a harness that is not the shipped file, is the finding.
+**Fix template:** copy `building-ripe-tests` → `files/store/__tests__/makeTestHarness.ts` to `src/store/__tests__/makeTestHarness.ts` with no change. Replace the store of the test with `makeTestHarness(listener, { preloadedState })`.
+
+---
+
+## TEST-M-MOCK-INSIDE-APP — A test replaces a file of the app with a mock
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A store test replaces with a mock only the `api/` files and the monitoring module"
+**Severity:** M
+**Heuristics:** the first search finds a mock that is not an `api/` file, the monitoring module or a service module. The second search finds a mock of a service module in a store test that is not an `api/` test.
+```bash
+rg -n "vi\.mock\('" src --glob '**/__tests__/**' | rg -v "/api/|'@/shared/api/monitoring'|'@/lib/modules/|'@/config'"
+rg -l "vi\.mock\('@/lib/modules/" src/store --glob '**/__tests__/**' | rg -v '/api/__tests__/'
+```
+**False positives:** the mock of `@/config` in a test of a module that reads the environment, such as `ripe-init` → `files/lib/modules/monitoring/__tests__/monitoring.silent.test.ts`. A mock of a service module in a component test: [component-tests.md → the service module](../../building-ripe-tests/component-tests.md#a-component-test-replaces-the-service-module-that-the-component-attaches-to-the-page).
+**Fix template:** remove the mock. Give the state with `preloadedState`, and let the real reducer, selector and listener run. Move a call to the world outside the app into an `api/` function, and mock that function.
+
+---
+
+## TEST-M-CAST-DOUBLE — A test double has a cast
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A mock is a `vi.fn()` in the factory of `vi.mock`, and the test reads it with `vi.mocked`"
+**Severity:** M
+**Heuristics:**
+```bash
+rg -n 'as unknown as|as any\b|as never|\(globalThis\.window as|\(window as' src --glob '**/__tests__/**'
 rg -n 'delete \(' src --glob '**/__tests__/**'
 ```
-**False positives:** `as const`. A cast next to a `vi.mock` factory for a third-party module with broken typings, with a comment saying so — grade L.
-**Fix template:** a factory returning the declared type with every member present (`installFakeMce`, `fakeStream`); jsdom constructors for DOM objects; the app's own `value is T` guard; `Reflect.deleteProperty(target, 'key')` to remove an API.
+**False positives:** `as const`. An import alias (`import { listener as brain }`).
+**Fix template:** mock the file with `vi.mock('<path>', () => ({ <name>: vi.fn() }))`, and give the answer with `vi.mocked(<name>).mockResolvedValue(...)`. Give a whole object of the type that the function returns. A browser object is a fake class with `vi.stubGlobal`: `building-ripe-store` → `examples/lib/modules/deviceFeed/__tests__/deviceFeed.test.ts`.
 
 ---
 
-## TEST-L-SELECTOR-NO-TESTS — Branch has derived selectors but no selector test file
+## TEST-L-SELECTOR-NO-TESTS — A `createSelector` has no test
 
-**Rule source:** building-ripe-tests/SKILL.md "Selector Tests"
+**Rule source:** building-ripe-tests/kinds-of-test.md → "A selector test dispatches into a harness with no listeners, and reads the selector two times"
 **Severity:** L
-**Heuristic:** for each `src/store/<branch>/<branch>.selectors.ts` that imports `createSelector`, assert `src/store/<branch>/__tests__/<branch>.selectors.test.ts` exists.
+**Heuristics:** for each selectors file with `createSelector`, a test file in the `__tests__/` folder next to it must import it.
 ```bash
-rg -l 'createSelector' src/store/*/*.selectors.ts 2>/dev/null
-# for each, check the corresponding test file
-```
-**False positives:** branches with only plain function selectors (no `createSelector`) — those are trivial enough to skip.
-**Fix template:** add one test per derived selector. See building-ripe-tests/SKILL.md → "Selector Tests".
-
----
-
-## TEST-L-IMPLEMENTATION-LEAK — Test imports beyond the listener's public export
-
-**Rule source:** building-ripe-tests/listener-tests.md "Don't import internal helpers"
-**Severity:** L
-**Heuristic:**
-```bash
-rg -n "from '\.\./\w+\.listener'" src/store/*/__tests__/ | \
-  rg -v "import \{\s*listener\s*\}|import\s+\* as"
-```
-A listener test file should only import the `listener` array from `../<feature>.listener`. Any other named import is reaching for internals.
-**False positives:** importing types (e.g. `import type { ListenerConfig } from '../foo.listener'`) is fine — flag only runtime imports.
-**Fix template:** extract the internal helper to a pure module (e.g. `<feature>.helpers.ts`) and unit-test it there. OR delete the test if it was testing a private implementation detail.
-
----
-
-## TEST-L-SNAPSHOT-USED — Snapshot tests present
-
-**Rule source:** building-ripe-tests/SKILL.md "What This Skill Won't Cover"
-**Severity:** L
-**Heuristic:**
-```bash
-rg -n 'toMatchSnapshot|toMatchInlineSnapshot' src
-```
-**False positives:** none. Ripe doesn't snapshot.
-**Fix template:** replace with explicit assertions on the visible state / dispatched actions.
-
----
-
-## TEST-L-DESCRIBE-COUNT — Test file has more than one top-level `describe` block
-
-**Rule source:** building-ripe-tests/SKILL.md cardinal rule #5 — "one `describe()` per logical surface"
-**Severity:** L (suggestion, soft heuristic)
-**Heuristic:**
-```bash
-for f in src/store/*/__tests__/*.test.ts src/components/*/__tests__/*.test.tsx; do
-  count=$(rg -c '^describe\(' "$f" 2>/dev/null || echo 0)
-  [ "$count" -gt 1 ] && echo "$f: $count top-level describes"
+for f in $(rg -l 'createSelector' src/store/*/*.selectors.ts 2>/dev/null); do
+  base=$(basename "$f" .ts); dir=$(dirname "$f")
+  rg -q "from '\.\./$base'" "$dir/__tests__" 2>/dev/null || echo "NO TEST: $f"
 done
 ```
-**False positives:** files that legitimately split concerns (e.g. one `describe` per public surface of a multi-purpose listener). The heuristic is soft — review before flagging in the report.
-**Fix template:** split the file by concern: `<branch>.listener.<concern1>.test.ts`, `<branch>.listener.<concern2>.test.ts`.
+**False positives:** the engine files that `building-ripe-flows` ships in `src/store/flows/`.
+**Fix template:** add `src/store/<feature>/__tests__/<feature>.selectors.test.ts`. Copy `building-ripe-store` → `examples/store/devices/__tests__/devices.selectors.test.ts`: one test for the result, and one test that two calls give the same reference.
 
 ---
 
-## TEST-L-NO-VI-RESETMODULES — Listener test file doesn't reset modules between tests
+## TEST-L-TEST-UTILS-FILE — A test folder holds a helper file that is not shipped
 
-**Rule source:** building-ripe-tests/listener-tests.md "Why `vi.resetModules()` + Dynamic Import"
+**Rule source:** building-ripe-tests/writing-a-test.md → "Each test file is in a `__tests__/` folder next to the file that it tests"
 **Severity:** L
-**Heuristic:**
+**Heuristics:**
 ```bash
-for f in src/store/*/__tests__/*.listener*.test.ts; do
-  rg -q 'vi\.resetModules\(\)' "$f" || echo "MISSING resetModules: $f"
-done
+rg --files src | rg 'test-utils'
+rg --files src --glob '**/__tests__/**' | rg -v '\.test\.tsx?$' | rg -v 'src/store/__tests__/(makeTestHarness|settle|flowsWith|journeyHarness)\.ts$'
 ```
-**False positives:** listener tests that don't have module-level guards in the source listener (rare — most listeners do). If a listener has zero module-level state, `vi.resetModules` is overhead but harmless. Mark as OK with a note.
-**Fix template:** add `beforeEach(() => { vi.resetModules(); });` and convert the listener import to a dynamic `await import('../the.listener')` inside each test.
+**False positives:** none.
+**Fix template:** move each helper into the one test file that uses it. A helper that more than one feature needs is a request to the owner for a shipped file.
+
+---
+
+## TEST-L-IMPLEMENTATION-LEAK — A test imports a name other than `listener` from a listener file
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A test imports the `listener` array of a listener file, with a static `import`"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n "^import \{[^}]*\} from '[^']*\.listener'" src --glob '**/__tests__/**' | rg -v "import \{ listener( as \w+)? \} from"
+```
+**False positives:** `import type { ... }` from a listener file.
+**Fix template:** move the helper to a pure function in `src/lib/utils/<feature>/`, and test it there. Or delete the test, and test the entry through the harness.
+
+---
+
+## TEST-L-MODULE-RELOAD — A test loads a module again
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A test imports the `listener` array of a listener file, with a static `import`"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n 'vi\.resetModules|await import\(' src --glob '**/__tests__/**'
+```
+**False positives:** none.
+**Fix template:** remove `vi.resetModules()`. Replace the dynamic import with `import { listener } from '../<feature>.listener';` at the top of the file. Move a module variable of the listener into the state.
+
+---
+
+## TEST-L-HOISTED-MOCK — A mock is made with `vi.hoisted`
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A mock is a `vi.fn()` in the factory of `vi.mock`, and the test reads it with `vi.mocked`"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n 'vi\.hoisted' src
+```
+**False positives:** none.
+**Fix template:** put `vi.fn()` in the factory of `vi.mock`. Import the real name, and read it with `vi.mocked(<name>)`.
+
+---
+
+## TEST-L-WAIT-FOR — A test waits with `waitFor`
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A test sets each wait of the state to 0"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n 'vi\.waitFor|waitFor\(' src --glob '**/__tests__/**'
+```
+**False positives:** none.
+**Fix template:** set the wait in the preloaded state to 0, and replace the wait with `await settle();` from `@/store/__tests__/settle`.
+
+---
+
+## TEST-L-FAKE-TIMERS — A test that is not the test of the clock has fake timers
+
+**Rule source:** building-ripe-tests/kinds-of-test.md → "Only the test of the clock has fake timers"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -l 'vi\.useFakeTimers' src --glob '**/__tests__/**' | rg -v '/clock/'
+```
+**False positives:** none.
+**Fix template:** set the wait in the preloaded state to 0, and wait with `settle()`. For a deadline, dispatch the tick action with a time: `building-ripe-store` → `examples/store/ui/__tests__/ui.listener.test.ts`, the group "a deadline".
+
+---
+
+## TEST-L-ACTION-TYPE-STRING — An assert compares an action type with a string
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A test asserts an action with exact equality or with `.match`"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n "type\s*===\s*'|\.type\)\.toBe\(|toHaveProperty\('type'" src --glob '**/__tests__/**'
+```
+**False positives:** none.
+**Fix template:** compare the actions with the action creators: `expect(harness.dispatched).toEqual([<creator>(<payload>)])`, or filter with `<creator>.match`.
+
+---
+
+## TEST-L-REPORT-ANY-ERROR — A report assert does not name the error
+
+**Rule source:** building-ripe-tests/writing-a-test.md → "A report assert names the exact error"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n "expect\.any\(Error\)|expect\(reportError\)\.toHaveBeenCalled\(\)" src --glob '**/__tests__/**'
+```
+**False positives:** none.
+**Fix template:** make the error in the test, give it to the mock, and assert `expect(reportError).toHaveBeenCalledWith('<feature>/<function>', failure)`.
+
+---
+
+## TEST-L-JSDOM-OUTSIDE-TSX — The jsdom line is in a `.ts` test, or not in a `.tsx` test
+
+**Rule source:** building-ripe-tests/component-tests.md → "Only a `.tsx` test file has the jsdom line"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -l '@vitest-environment jsdom' src --glob '*.test.ts'
+rg --files-without-match '@vitest-environment jsdom' src --glob '*.test.tsx'
+```
+**False positives:** none.
+**Fix template:** remove the line from the `.ts` test. Put `// @vitest-environment jsdom` on the first line of the `.tsx` test.
+
+---
+
+## TEST-L-USER-EVENT — A component test uses `user-event`
+
+**Rule source:** building-ripe-tests/component-tests.md → "A component test finds an element with `getByTestId`, and taps with `fireEvent`"
+**Severity:** L
+**Heuristics:**
+```bash
+rg -n '@testing-library/user-event|userEvent\.' src
+```
+**False positives:** none.
+**Fix template:** replace each `userEvent` call with `fireEvent.click(screen.getByTestId('<component>-<part>'))`. Give the element a `data-testid` if it has none.
 
 ---
 
 ## OK sections to verify and report compliant
 
-- All branches with reducers have reducer tests → "OK — N/N branches covered"
-- All branches with non-empty listeners have listener tests → "OK — N/N listener files covered"
-- No `configureStore` outside `store.ts` and `store/__tests__/makeTestHarness.ts` → "OK — harness used everywhere"
-- No casts in test files → "OK — every double is a typed factory"
-- No snapshot tests → "OK — no snapshot drift"
-- All listener tests reset modules → "OK — no test-bleed via module-level guards"
+- Each reducer, listener file and `createSelector` file has a test → "OK — N/N files covered"
+- `src/store/__tests__/makeTestHarness.ts` is the shipped file, and no test makes its own store → "OK — one harness"
+- Each mock is an `api/` file, the monitoring module, or a service module in its allowed place → "OK — mocks only at the edge"
+- No cast in a test double, no `vi.hoisted`, no `vi.resetModules` → "OK — typed mocks, static imports"
+- No `waitFor`, and fake timers only in the test of the clock → "OK — no wait for real time"
+- No action type string in an assert, and each report assert names its error → "OK — exact asserts"
+- The jsdom line only in `.tsx` tests, and no `user-event` → "OK — component tests in the shipped form"

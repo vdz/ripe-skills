@@ -1,178 +1,90 @@
-# Gates and Preflight — Preconditions as Flow Steps
-
-> **`[contract-only]` — the whole of this file.** Gates are specified by ADR-0010 and ADR-0011. This is the authoritative model; build a gate from this contract and the camera-permission example below.
+# Gates — a Precondition Is a Step
 
 ## When to read this
-- A step needs a precondition: a permission, a hardware toggle, a reachable network
-- A whole journey (or the whole suite) needs a grant before it can run
-- You're tempted to make a missing precondition surface as a test failure
-- Deciding at what altitude a permission request belongs
 
-## Contents
-- The one idea: a gate is an ordinary step
-- The gate machine is a listener
-- The same machine outside a flow
-- A gate never concludes, never times out, never auto-fails
-- The Gatehouse family: Doorman and Switchboard
-- Gate vs verdict-bearing test
-- Owner-altitude placement
-- What was rejected
+- A step needs a precondition: a permission, a switch of the device, a network that answers.
+- A whole journey needs a precondition before its first step.
+- A precondition can change outside the app while the journey waits.
 
-## The One Idea: a Gate Is an Ordinary Step
+The gate code is shipped in `files/store/journey/gate.ts`: the types `Gate` and `GateStatus`, the entry effect `checkGate`, and the selector `selectGateStatus`. A gate adds one step to the declaration, one literal `Gate`, two `api/` functions and one step component.
 
-A precondition gate is an **ordinary flow step** declared before the step it guards. Adding a precondition to a journey means adding a gate step to the flow's `steps` list in `flows.reducer.ts` — "the manifest is the composition." No engine change, no new branch, no registry, no gate primitive.
+The complete example is the camera gate of the capture journey:
 
-```typescript
-// a journey that gates camera-permission before the photo step
-steps: ['intro', 'cameraPermission', 'photo', 'summary']
-//                 └── a gate step ──┘  └ the step it guards
-```
+| File | Part |
+|---|---|
+| `examples/store/capture/capture.listener.ts` | The `Gate` literal, the entry that calls `checkGate`, the refusal in the brain, the re-check request. |
+| `examples/store/capture/api/probeCameraPermission.ts`, `requestCameraPermission.ts` | The two functions that answer the gate. |
+| `examples/components/CameraPermissionStep/` | The step component. |
+| `examples/store/capture/__tests__/capture.gate.test.ts` | The tests. Copy the groups that fit the gate. |
 
-A satisfied gate just advances: its listener dispatches `flowNext`, the same intent any step uses. The brain sees an ordinary step reaching `flowNext` and moves on. The gate carries no verdict and needs no special handling.
+## Rules
 
-## The Gate Machine Is a Listener
+### A gate is a step, immediately before the first step that needs it
 
-Every gate, whatever it probes, runs one state machine, and the machine runs in the feature's listener. The gate's step component holds no logic: it renders the gate's state from `flows.data[step]` and dispatches a named action when the customer acts. It does not probe, request, wait or advance.
+**Why:** a precondition that is asked at the start of the app, or at the start of the journey, asks users who never reach the step that needs it.
+**Rule:** a precondition is one step of the `steps` list in `flows.reducer.ts`. Its place is immediately before the first step that needs it. A precondition of the whole journey is the first step.
+**Check:** `examples/store/capture/__tests__/capture.gate.test.ts` — the group "the camera gate: arriving".
+**Code:** `examples/store/capture/types.ts` — `cameraPermission` is declared immediately before `photo`.
 
-```
-probe ──► satisfied ──────────────────────────► flowNext
-   │
-   └► not satisfied ──► (optionally) request ONCE
-                              │
-                              ├► granted ──► satisfied ──► flowNext
-                              │
-                              └► denied / no request ──► blocked ──► await a re-check action ──► re-probe …
-```
+### The gate effect is `checkGate`
 
-- **probe**: check the precondition (is the permission granted? is the toggle on? is the network reachable?). The probe is an `api/` function.
-- **request, at most once per activation**: a real request (the OS permission prompt), also an `api/` function. After one denial the gate informs and waits; it does not ask again.
-- **satisfied**: the listener dispatches `flowNext`.
-- **blocked**: the listener writes `gate: 'blocked'` and stops. The gate waits, indefinitely, for a re-check action: the customer flips the OS setting, returns and taps "Check again", and the component dispatches `cameraPermissionRecheckRequested()`.
+**Why:** a gate has many cases: a probe in flight, a prompt in flight, a return with Back, a refresh. The shipped tests prove each case of the shipped effect.
+**Rule:** the gate declares one literal `Gate` (`flowId`, `step`, `probe`, and `request` when there is something to ask). Its entry has the trigger `isAnyOf(flowStart, flowSetCurrent)`, and its body is `if (!isMine(FLOW_ID, action)) return; await checkGate(api, gate);`. The journey writes no other gate logic.
+**Check:** `FLOWS-M-NUANCE-NO-MARK` (a gate that is written by hand needs `cancelActiveListeners`)
+**Code:** `examples/store/capture/capture.listener.ts` — `cameraGate` and the first entry under `ENTRY`.
 
-The gate's status (`probing | blocked | satisfied`) is R1 intake: the listener writes it into `flows.data[step]` with `setStepData`, and the component and any foreign listener read it from there.
+### A probe and a request answer yes or no, and throw when the question fails
 
-The machine is the entry listener ([the-brain-listener.md → async intake on entry](the-brain-listener.md#async-intake-on-entry)) plus one listener for the re-check:
+**Why:** "the user said no" is an answer, and the gate shows it. A question that failed is a failed call, and a failed call throws so that it gets a report.
+**Rule:** each of the two `api/` functions of a gate returns `true` when the precondition holds and `false` when it does not. It throws when the question itself fails. `probe` shows the user nothing. `request` shows the system prompt. `checkGate` has the `try`: it calls `reportError` and blocks the gate. A request that throws does not count as the one time the gate asks.
+**Check:** the type `Gate` permits nothing else; `tsc` fails.
+**Code:** `examples/store/capture/api/probeCameraPermission.ts`, `examples/store/capture/api/requestCameraPermission.ts`.
 
-```typescript
-// entry: probe, request once, then satisfied or blocked
-{
-	matcher: isAnyOf(flowStart, flowSetCurrent),
-	effect: async (action, api) => {
-		if (!isAnyOf(flowStart, flowSetCurrent)(action) || !isMine(action.payload.flowId)) return;
-		const step = selectCurrentStep(api.getState(), FLOW_ID);
-		if (step !== STEP.cameraPermission) return;
-		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: 'probing' } }));
-		let granted = await probeCameraPermission();
-		if (!granted) granted = await requestCameraPermission();   // once per activation
-		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: granted ? 'satisfied' : 'blocked' } })); // inert: always record
-		const flow = selectFlow(api.getState(), FLOW_ID);          // re-check after the awaits
-		if (granted && flow?.status === 'active' && flow.currentStep === step) {
-			api.dispatch(flowNext({ flowId: FLOW_ID }));
-		}
-	},
-},
-// re-check: the customer says the setting changed; probe again, never request again
-{
-	actionCreator: cameraPermissionRecheckRequested,
-	effect: async (_action, api) => {
-		const step = STEP.cameraPermission;
-		if (selectCurrentStep(api.getState(), FLOW_ID) !== step) return;   // a tap that outlived its step is stale
-		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: 'probing' } }));
-		const granted = await probeCameraPermission();
-		api.dispatch(setStepData({ flowId: FLOW_ID, step, patch: { gate: granted ? 'satisfied' : 'blocked' } }));
-		const flow = selectFlow(api.getState(), FLOW_ID);
-		if (granted && flow?.status === 'active' && flow.currentStep === step) {
-			api.dispatch(flowNext({ flowId: FLOW_ID }));
-		}
-	},
-},
-```
+### A gate asks one time in a run
 
-The component is a `(data) → screen` function like any step:
+**Why:** a system prompt that shows again after the user said no makes the user say no again, and some browsers then block the prompt.
+**Rule:** `checkGate` stores `requested: true` in the data of the gate step, and `flowStart` clears it. No other code calls `request`.
+**Check:** `examples/store/capture/__tests__/capture.gate.test.ts` — the groups "the camera gate: check again" and "the camera gate: a restored run".
+**Code:** `files/store/journey/gate.ts` — `checkGate`.
 
-```typescript
-export function CameraPermissionStep({ flowId, step }: StepViewProps) {
-	const dispatch = useAppDispatch();
-	const { isActive, data } = useFlowStep(flowId, step);
+### A gate holds the journey and gives no result
 
-	if (!isActive) return null;
-	if (data.gate !== 'blocked') return <CameraPermissionStepProbing data-testid="camera-permission-step-probing" />;
+**Why:** a gate that fails the journey after a wait, or that records "failed", turns a setting the user can fix into a result about the device.
+**Rule:** a gate that is not satisfied stays. It has no timer and it writes no result. The `flowNext` effect of the brain refuses on the gate step unless the gate is `satisfied`. The user leaves a gate only when the gate is satisfied, with Back, or with a cancel.
+**Check:** `examples/store/capture/__tests__/capture.gate.test.ts` — "a gate that is not satisfied refuses flowNext", "the user says no: the gate is blocked and holds the journey".
+**Code:** `examples/store/capture/capture.listener.ts` — the `flowNext` effect, the line with `selectCameraGate`.
 
-	return (
-		<CameraPermissionStepWrapper data-testid="camera-permission-step">
-			<CameraPermissionStepMessage>{text.cameraPermission.blocked}</CameraPermissionStepMessage>
-			<CameraPermissionStepRecheckButton onClick={() => dispatch(cameraPermissionRecheckRequested())}>
-				{text.cameraPermission.recheck}
-			</CameraPermissionStepRecheckButton>
-		</CameraPermissionStepWrapper>
-	);
-}
-```
+### A second check is a second entry
 
-Two first-class knobs, both read by the listener:
+**Why:** a second code path for "check again" does not do what the entry does, and it becomes a second place that moves the journey.
+**Rule:** the "Check again" button dispatches one named request. Its effect checks `onStep` and dispatches `flowGoto` to the gate step. The brain commits, and the entry runs `checkGate` again.
+**Check:** `examples/store/capture/__tests__/capture.gate.test.ts` — "\"Check again\" goes through the brain: one flowGoto, and the brain commits the step".
+**Code:** `examples/store/capture/capture.listener.ts` — the first entry under `NAMED REQUESTS`.
 
-- **Strictness**: `required` (default; a blocked gate holds the journey) or `advisory`. An advisory gate's blocked screen offers "Continue anyway", which dispatches its own named action (`cameraPermissionBypassRequested`); a step-guarded listener turns it into `flowNext`.
-- **Polarity**: `on` / `off` (gate that a toggle is on, or that it is off).
+### An event from outside the app is one action, and it takes the path of the button
 
-## The Same Machine Outside a Flow
+**Why:** the user can satisfy the gate in the settings of the browser or of the device; a journey that does not see the change stays blocked for no reason.
+**Rule:** an entry of the gate step starts a watch through `api/`. The callback of the watch dispatches one action that states the fact (`cameraPermissionChanged`). The effect of the re-check request has the trigger `isAnyOf(<recheck request>, <fact action>)`. The entry that closes what the steps hold open stops the watch.
+**Check:** `examples/store/capture/__tests__/capture.gate.test.ts` — the group "the camera gate: an event from outside the app".
+**Code:** `examples/store/capture/capture.listener.ts` — the second entry under `ENTRY`; `examples/lib/modules/camera/permissionWatch.ts`.
 
-A precondition is not always part of a journey: a settings screen has a toggle that needs a browser permission. The machine is the same and still runs in a listener; only the flow parts drop out.
+### The gate component shows the status
 
-- The status (`probing | blocked | satisfied`) is a field in the feature's own branch, not `flows.data`.
-- The trigger is the feature's own action (the toggle turned on), not `flowStart`/`flowSetCurrent`.
-- Satisfied means the listener dispatches the feature's next action, not `flowNext`.
-- Probe, request at most once, blocked, and a named re-check action that probes and never requests: all unchanged. The probe and the request are `api/` functions, and the component renders the status and dispatches.
+**Why:** a component that probes or asks does the work on each render and moves the journey from outside the brain.
+**Rule:** the component of a gate step reads `selectGateStatus` through a selector of the feature and shows one of three screens: `checking` with no button, `blocked` with "Check again", `satisfied` with "Continue". "Continue" dispatches `flowNext`.
+**Check:** `examples/components/CameraPermissionStep/__tests__/CameraPermissionStep.test.tsx`.
+**Code:** `examples/components/CameraPermissionStep/CameraPermissionStep.tsx`.
 
-## A Gate Never Concludes, Never Times Out, Never Auto-fails
+## What the user sees
 
-This is the correctness heart of the Gatehouse, and the exact legacy defect it removes:
+The shipped effect gives these behaviours. Do not write code for them.
 
-- **Never a verdict.** Verdicts are for tests. A gate produces no `{ verdict }` and carries no test envelope.
-- **Never times out.** A blocked gate waits forever for the operator to resolve or abandon. There is no timer.
-- **Never auto-fails.** Blocked is not failed. The operator resolves it or abandons the journey.
-
-The recurring legacy defect was a missing precondition masquerading as a device defect — a "test" that failed because the camera permission was off, not because the camera was broken. Gating the precondition *upstream* lets the downstream test assume its precondition and stay a pure interrogator. Mapping an unmet precondition to a fail/timeout verdict re-introduces exactly that defect.
-
-If a missing precondition *should* surface as a result, that is the **brain** deliberately mapping the unsatisfied gate to a nav-status or an early `testDone` — never an implicit side effect of the gate itself.
-
-## The Gatehouse Family: Doorman and Switchboard
-
-Two kinds of gate share the machine and differ only in their probe and their blocked message:
-
-- **Doorman**: a permission gate (camera, motion, location). Probes the permission, requests once, blocks on denial.
-- **Switchboard**: a hardware-toggle gate (Bluetooth, Wi-Fi). Probes the toggle's state against its polarity, informs, waits. It has no request step.
-
-Each gate is a step in the flow's `steps` list, a case in the entry listener, a re-check action with its listener, its probe (and request) in the branch's `api/`, and a step component that takes the same `StepViewProps { flowId, step }` as any step. A new kind of gate is a new probe and a new case, not a new engine concept and not a component that wraps the machine.
-
-Both listeners await a real seam (the OS permission API), so both re-read the flow after the await before they ask to advance; the status write before that re-check stays unguarded. See [the-brain-listener.md → the inert-vs-disruptive guard rule](the-brain-listener.md#the-inert-vs-disruptive-guard-rule).
-
-## Gate vs Verdict-Bearing Test
-
-In one journey some steps advance via `flowNext` (gates, plain steps) and others via a domain event like `testDone` (verdict-bearing tests). Both resolve to `flowSetCurrent`, but the reader must not expect a uniform trigger:
-
-| | Gate | Test |
-|---|---|---|
-| Produces a verdict? | Never | Yes (`pass | fail | skipped | aborted | notSupported | timeout`) |
-| Touches the R2 atom? | No | Yes (owns a `TestAtom`) |
-| Times out / auto-fails? | Never | May (`timeout` is a verdict) |
-| Advances by | `flowNext` from its listener on satisfied | its domain `testDone` |
-| Answers | "may this step run?" | "what is the device's condition?" |
-
-A gate **gates** (controls whether a step runs); it does not **conclude** (say what the outcome was).
-
-## Owner-Altitude Placement
-
-*ADR-0010.* A gate lives at the **highest altitude that owns the requirement**:
-
-- **Suite / run altitude** — the whole run needs it (a login grant). Placed once, high.
-- **Journey / subsystem altitude** — one journey needs it (camera for the photo journey).
-- **Pushed down to a single test** — only that one test cares.
-
-An app/feature-wide grant placed high becomes **transparent once approved** — a satisfied-and-silent no-op the downstream steps never see. Adding a new step that needs that already-granted permission costs *zero* gate wiring. Matching ownership to altitude keeps tests pure interrogators and makes the common approved-permission case free.
-
-## What Was Rejected
-
-Two designs were considered and rejected — don't reach for them:
-
-- **One generic declarative gate component** (configured by data). Rejected: it grows a config surface, reintroducing the name→implementation indirection ADR-0001 escapes. Each gate is its own named step with its own listener case, not one configurable component.
-- **Gate outcomes as verdicts** (forcing every gate result into `flows.data` as a pass/fail). Rejected: it is the exact defect being removed — a precondition masquerading as a result. The engine offers no permission primitive; a gate is ordinary composition at its altitude.
+| The user | The gate |
+|---|---|
+| Arrives, and the precondition holds | Asks nothing. The journey moves on. |
+| Arrives, and the precondition does not hold | Asks one time. A yes moves the journey on. A no blocks. |
+| Taps "Check again" | Probes again. Does not ask again. |
+| Fixes the precondition outside the app | The watch reports it, and the journey moves on. |
+| Returns to a satisfied gate with Back | The gate probes again with no "checking" screen and shows "Continue". It does not send the user forward. |
+| Refreshes on a blocked gate | Probes again. Does not ask again. |
+| Starts a new run | The gate can ask again. |

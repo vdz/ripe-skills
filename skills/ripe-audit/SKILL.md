@@ -72,4 +72,6 @@ The HTML's JavaScript MUST use literal `>` and `&` characters inside `<script>` 
 | [checklists/tests.md](checklists/tests.md) | Per-rule checks against `building-ripe-tests` |
 | [checklists/clean-code.md](checklists/clean-code.md) | File size, JSX depth, helper count, dead code |
 | [checklists/organisation.md](checklists/organisation.md) | Folder structure, imports, naming, test locations |
+| [scripts/nuance-marks.mjs](scripts/nuance-marks.mjs) | Finds each nuanced construct that the builder wrote, and says if it has a `// NUANCED:` mark. Used by `FLOWS-M-NUANCE-NO-MARK`. |
+| [scripts/uniformity.mjs](scripts/uniformity.mjs) | Reports the store branches and component folders that do not have the shape of the others. An observation, never a finding. |
 | [report-template.html](report-template.html) | Skeleton interactive HTML — fill in findings, write to project's docs/audits/ |

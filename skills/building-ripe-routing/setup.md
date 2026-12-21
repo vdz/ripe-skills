@@ -1,187 +1,46 @@
-# Routing Setup Reference
+# The Router, the Routes and the Bridge
 
 ## When to read this
-- Setting up routing on a fresh project (after `ripe-init` scaffolds the skeleton)
-- Adding a new route to the tree
-- Modifying the `App.tsx` router→store bridge
-- Building or extending the router store branch
 
-## Contents
-- Router setup (`router.ts`, `main.tsx`)
-- Route definitions (`routes.tsx` + `types.ts`)
-- The bridge: `App.tsx`
-- Router store branch
+- A new project needs its router.
+- A feature needs a new page.
+- You must know what the bridge and the `router` branch do.
 
-## Router Setup
+`ripe-init` writes each file of this guide. After that, the only file that changes is `src/router/routes.tsx`.
 
-The router is a factory, called once in `main.tsx` before the store, so the store can hand it to every listener ([navigation.md](navigation.md#programmatic-navigation-from-listeners)):
+## To add a page
 
-```typescript
-// src/router/router.ts
-import { createHashRouter } from "react-router-dom";
-import { routes } from "./routes";
-import type { AppRouter } from "./types";
+1. Write the address of the page first: [SKILL.md → Design the addresses first](SKILL.md#design-the-addresses-first).
+2. Add one route to the `children` of the root route in `src/router/routes.tsx`: its `path` and its `element`.
+3. Add the entries of `setLocation` to the listener of the branch that owns the data of the page: [address-to-state.md](address-to-state.md).
+4. Write the component of the page. It reads the state.
 
-/** The app's router. Made once, in main.tsx, before the store. */
-export function createAppRouter(): AppRouter {
-	return createHashRouter(routes); // or createBrowserRouter(routes, { basename })
-}
-```
+The route of a journey ends with `/*`: [building-ripe-flows → journey-address.md](../building-ripe-flows/journey-address.md).
 
-```tsx
-// src/main.tsx
-const router = createAppRouter();
-const store = makeStore(router);
+## Rules
 
-createRoot(container).render(
-	<Provider store={store}>
-		<RouterProvider router={router} />
-	</Provider>,
-);
-```
+### The router is made one time, before the store
 
-The router reads the address bar when it is made. Whatever changes the URL before the app renders — a sign-in redirect's return — moves it with `extra.router.navigate(url, { replace: true })` from the listener that owns that step, never with `window.history`, which the router does not see.
+**Why:** a router that is made when its module is imported is an import of each listener that navigates, and that import closes the cycle of why 4. A router that a component gives to the store is not there before the component mounts.
+**Rule:** `src/router/router.ts` exports the function `createAppRouter()`, and no router object. `src/main.tsx` calls it one time, and then calls `makeStore(router)`. The store gives the router to each listener as `api.extra.router`. `<RouterProvider>` renders the same object.
+**Check:** `ROUTING-M-LISTENER-ROUTER-IMPORT`
+**Code:** `ripe-init` → `files/router/router.ts`, `files/main.tsx`; `files/store/types.ts` — `ListenerExtra`.
 
-## Route Definitions
+### One hook gives the location to the store
 
-Routes use a custom `AppRouteObject`: React Router's route type with a `name` property. It is a union type, because React Router's `RouteObject` is itself a union (index and non-index routes) and an interface cannot extend a union:
+**Why:** a listener can read the address only if each change of it is an action. Two places that dispatch it give two actions for one change.
+**Rule:** the shipped hook `useLocationBridge` reads `useLocation()` and dispatches `setLocation({ location })` in one effect. `App`, the element of the root route, calls it one time. The payload is the whole `Location`: the pathname, the search text, the hash and the state of the history entry. No other code reads `useLocation()` or dispatches from an effect on the location.
+**Check:** `ROUTING-M-URL-DERIVED-STATE` — the search for `useLocation()` outside the hook.
+**Code:** `ripe-init` → `files/hooks/useLocationBridge.ts`; `files/components/App/App.tsx`; `files/components/App/__tests__/App.test.tsx`.
 
-```typescript
-// src/router/types.ts
-import type { IndexRouteObject, NonIndexRouteObject, createHashRouter } from "react-router-dom";
+### The `router` branch holds the last location
 
-/** A route with the app's vocabulary name. */
-export type AppRouteObject =
-	| (IndexRouteObject & { name: string })
-	| (Omit<NonIndexRouteObject, "children"> & { name: string; children?: AppRouteObject[] });
-
-/** The app's router: the hash (or browser) one in the app, a memory one in a
- *  test. All are the same data router, so a listener navigates each the same way. */
-export type AppRouter = ReturnType<typeof createHashRouter>;
-```
-
-```typescript
-// src/router/routes.tsx
-import type { AppRouteObject } from "./types";
-import { App } from "@/components/App/App";
-import { Home } from "@/components/Home/Home";
-import { Shop } from "@/components/Shop/Shop";
-import { Request } from "@/components/Request/Request";
-import { AddCustomer } from "@/components/AddCustomer/AddCustomer";
-import { NotFound } from "@/components/NotFound/NotFound";
-
-export const routes: AppRouteObject[] = [
-	{
-		path: "/",
-		name: "root",
-		element: <App />,
-		children: [
-			{
-				index: true,
-				name: "home",
-				element: <Home />,
-			},
-			{
-				path: "shop/:shopId",
-				name: "shop",
-				element: <Shop />,
-				children: [
-					{
-						path: "request/:requestId",
-						name: "request",
-						element: <Request />,
-					},
-					{
-						path: "add",
-						name: "add-customer",
-						element: <AddCustomer />,
-					},
-				],
-			},
-		],
-	},
-	{
-		path: "*",
-		name: "not-found",
-		element: <NotFound />,
-	},
-];
-```
-
-## The Bridge: App.tsx
-
-The root `App` component bridges React Router into Redux via a single `useEffect`:
-
-```typescript
-// src/components/App/App.tsx
-import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
-import { useAppDispatch } from "@/store";
-import { setLocation } from "@/store/router/router.actions";
-import { AppWrapper } from "./App.styled";
-
-export function App() {
-	// ═══ SETUP ═══
-	const dispatch = useAppDispatch();
-	const location = useLocation();
-
-	// ═══ BRIDGE: Router → Store ═══
-	useEffect(() => {
-		dispatch(setLocation({ location }));
-	}, [dispatch, location]);
-
-	// ═══ RETURN ═══
-	return (
-		<AppWrapper>
-			<Outlet />
-		</AppWrapper>
-	);
-}
-```
-
-This dispatches the **full `Location` object** (not just pathname) so listeners have access to `pathname`, `search`, `hash`, and `state`.
-
-## Router Store Branch
-
-```typescript
-// store/router/types.ts
-import type { Location } from "react-router-dom";
-
-export type RouterState = {
-	location: Location | null;
-};
-
-export interface SetLocationPayload {
-	location: Location;
-}
-```
-
-```typescript
-// store/router/router.actions.ts
-import { createAction } from "@reduxjs/toolkit";
-import type { SetLocationPayload } from "./types";
-
-export const setLocation = createAction<SetLocationPayload>("router/setLocation");
-```
-
-```typescript
-// store/router/router.reducer.ts
-import { createReducer } from "@reduxjs/toolkit";
-import type { RouterState } from "./types";
-import { setLocation } from "./router.actions";
-
-export const defaultState: RouterState = {
-	location: null,
-};
-
-export const routerReducer = createReducer<RouterState>(defaultState, (builder) => {
-	builder.addCase(setLocation, (state, action) => {
-		state.location = action.payload.location;
-	});
-});
-```
+**Why:** a listener that runs for a different action must be able to read where the user is.
+**Rule:** `src/store/router/` has one action, `setLocation`, and one field, `location`. The field is `null` before the first `setLocation`.
+**Check:** the type check.
+**Code:** `ripe-init` → `files/store/router/` — the three files and the test.
 
 ## Next
 
-- Data hydration on route enter → [hydration.md](hydration.md)
-- Navigation from listeners or components → [navigation.md](navigation.md)
+- The address comes into the state: [address-to-state.md](address-to-state.md)
+- The app moves the address: [navigation.md](navigation.md)

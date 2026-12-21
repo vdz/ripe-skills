@@ -141,10 +141,10 @@ Fifteen skills that teach Claude Code the complete Ripe architecture, test it, a
 |---|---|
 | **`ripe-init`** | Scaffold a new project: Vite, TypeScript, Redux store, routing, CLAUDE.md, and the error-reporting seam with the Console driver |
 | **`building-ripe-store`** | Store branches: actions, reducers, listeners (8 patterns), API functions, dual-structure state, service-module boundary, optimistic updates, reporting failures (report, then dispatch) |
-| **`building-ripe-components`** | Component anatomy, semantic TSX, two-level aliases, class-based styled-components, composition, no-`useState` rule, HELPERS in the component |
+| **`building-ripe-components`** | A component shows the state and sends an action: SETUP and RETURN, an id as the prop, no `useState`/`useRef`/`useEffect`, JSX that computes nothing, `data-*` attributes and tokens in the style. Ships the `Button` and `Message` primitives, the one DOM-attach hook, and the `devices` pages as examples with tests |
 | **`building-ripe-routing`** | Routes as feature affordances, React Router + `setLocation` bridge, preemptive hydration via listeners, idempotency in route listeners (entry + exit) |
 | **`building-ripe-flows`** | Sequential user journeys on the flow engine: steps, the brain listener that decides transitions, gates, sub-flows, step URLs, renovating a config-driven wizard |
-| **`building-ripe-tests`** | Reducer tests, listener tests via `makeTestHarness` (including asserting a report), behaviour-level component tests with RTL. Five cardinal rules; explicit scope refusals (no snapshots, no e2e, no coverage thresholds). |
+| **`building-ripe-tests`** | One rule and one shipped test for each kind of test: reducer, listener via `makeTestHarness` (including a report), selector, a request in flight, a live feed, the clock, a plain component (stops at the dispatch) and a journey (one walk with the real listeners). `fireEvent` and `getByTestId`; mocks only `api/` files and monitoring |
 | **`ripe-audit`** | Sweep a Ripe codebase for maintenance quality. Produces an interactive HTML report at `<project>/docs/audits/` with H/M/L-graded findings the reviewer can comment on. Flags a listener that swallows a failure (`STORE-M-FAILURE-UNREPORTED`). |
 | **`ripe-overview`** | Reads the project and writes about it. A magazine-column-style HTML at `<project>/docs/overview/` with current state, history, a simplicity score, and leverage picks. Auto dark/light mode by local hour. |
 | **`ripe-next-*`** (7) | The Ripe Method on Next.js 16.4+ App Router: `ripe-next-init`, `-components`, `-routing`, `-data` (Server Components, Server Actions, Cache Components), `-client-state`, `-flows`, `-tests` |
@@ -156,9 +156,11 @@ Skills follow [Anthropic's best practices](https://docs.anthropic.com/en/docs/ag
 
 ```
 building-ripe-components/
-  SKILL.md                            Component patterns
-  patterns.md                         Before/after examples
-  styled.md                           Naming conventions
+  SKILL.md                            Navigator: the whys, the files, the examples
+  patterns.md                         The rules of a component file
+  styled.md                           The rules of a style file: names, tokens, data-* attributes
+  files/                              Shipped: Button, Message, useStartOnActivation
+  examples/components/                DevicesPage, DeviceRow, DevicePage, RenameDialog, each with its test
 
 building-ripe-store/
   SKILL.md                            Navigator: cardinal rules + common-tasks matrix
@@ -187,18 +189,17 @@ building-ripe-flows/
   renovating-a-flow.md                Renovating a legacy config-driven flow
 
 building-ripe-tests/
-  SKILL.md                            5 cardinal rules + the harness + scope refusals
-  reducer-tests.md                    Pure state transitions
-  listener-tests.md                   makeTestHarness, vi.resetModules, debounce, service modules, asserting a report
-  component-tests.md                  RTL + Provider + harness; dispatch assertions; fireEvent for <select>
+  SKILL.md                            Navigator: the whys, the harness, one shipped test for each kind
+  writing-a-test.md                   The form of a test file: the harness, the mocks, settle
+  kinds-of-test.md                    One rule for each kind of store test
+  component-tests.md                  The plain component test and the journey test
+  files/store/__tests__/              Shipped: makeTestHarness.ts
 
 ripe-init/
-  SKILL.md                            Scaffolding checklist
-  claude-md-template.md               CLAUDE.md scaffold
-  config-templates.md                 Config file templates
-  store-templates.md                  Store file templates
-  app-templates.md                    App + routing templates
-  monitoring-templates.md             Error-reporting seam, Console driver, monitoring-context listener
+  SKILL.md                            The copy steps and the list of files
+  files.md                            Why each file is as it is, and which files a builder changes
+  files/                              Shipped: the files of `src/` (boot, router, store, app branch, monitoring seam, locale, tokens)
+  files-root/                         Shipped: the files of the project root (configs, CLAUDE.md, docs/decisions.md)
 
 ripe-audit/
   SKILL.md                            Mission + when to use + how to run
@@ -241,27 +242,25 @@ ripe-next-tests/
 
 ## Error Reporting
 
-A failure the user can recover from still has to reach an engineer. Ripe apps report through a vendor-neutral **error-reporting seam**, `src/lib/modules/monitoring`, which `ripe-init` scaffolds in every new app. It has four calls:
+A failure the user can recover from still has to reach an engineer. Ripe apps report through a vendor-neutral **error-reporting seam**, `src/lib/modules/monitoring`, which `ripe-init` scaffolds in every new app. It has two calls:
 
 | Call | When |
 |---|---|
 | `reportError(where, error, details?)` | A listener caught a thrown exception |
-| `reportFailure(where, reason, details?)` | An api function answered `{ ok: false, reason }` and this call site does not expect that reason |
-| `reportUnexpected(where, message, details?)` | A state the journey should make impossible (warning level, never pages anyone) |
-| `setMonitoringContext(tags)` | Tags every later report with route, flow, step, carrier, release. The scaffolded `store/monitoring` listener sets the route on every `setLocation` |
+| `setMonitoringContext(tags)` | Tags every later report with route, flow, step, release. The scaffolded `store/monitoring` listener sets the route on every `setLocation` |
 
-A new app starts with the **Console driver**: it prints reports during development and sends them nowhere. A vendor driver replaces one line, `src/lib/modules/monitoring/driver.ts`, and no call site changes. ripe-skills ships no vendor driver; that lives in a separate setup skill.
+A new app starts with the **Console driver**: it prints reports during development and sends them nowhere. A vendor driver replaces one line, `src/lib/modules/monitoring/driver.ts`, and no call site changes. ripe-skills ships no vendor driver.
 
 The reporting rules live in `building-ripe-store` → *Reporting failures*:
 
 1. **Report, then dispatch the failure action.** The report never changes what the user sees; the failure action does.
-2. **The call site decides.** The listener that handles a result decides, reason by reason, whether it is a failure or an **expected outcome** (cancelled, not eligible, validation failed). An expected outcome is not reported, and its dispatch line carries `// expected: <reason>`.
-3. **Only through the branch's api front.** A listener imports the report calls from its own `store/<branch>/api/monitoring.ts`, and its tests mock that file like any other api.
+2. **An answer is not an error.** An api function that answers `{ ok: false, reason }` gives an **expected outcome** (cancelled, not eligible, a name that is taken). It is not reported, and its dispatch line carries `// expected: <reason>`. A failed call that no contract names is a throw, and the `catch` reports it.
+3. **Only through the shared api front.** A listener imports the two calls from `src/shared/api/monitoring.ts`, and its tests mock that file like any other api.
 4. **Components never report.**
 
 `building-ripe-tests` adds the matching pattern (one test that asserts the failure was reported, one that asserts an expected outcome was not), and `ripe-audit` adds **`STORE-M-FAILURE-UNREPORTED`**: one `rg` search over `src/store` that flags every `catch` or `*Failure` / `*Failed` dispatch without a report call or an `// expected:` marker.
 
-The vocabulary (report, error, failure, unexpected state, expected outcome, call site, monitoring driver) is defined in the repo's [`GLOSSARY.md`](GLOSSARY.md), and the design decision is [ADR 0001](docs/adr/0001-error-reporting-seam-and-drivers.md).
+The vocabulary (report, error, failure, expected outcome, call site, monitoring driver) is defined in the repo's [`GLOSSARY.md`](GLOSSARY.md), and the design decision is [ADR 0001](docs/adr/0001-error-reporting-seam-and-drivers.md).
 
 ---
 

@@ -1,396 +1,87 @@
-# State Shape Design Reference
+# The Shape of the State
 
 ## When to read this
-- Designing the state shape for a new branch
-- Adding a collection (lists, lookups, filters, search)
-- Picking defaults — what should be `null`, what should be `[]`, what `LOADING_STATES.idle`
-- Adding a filtered/searched/sorted view (the optional `filteredItems` pattern)
-- Deciding what belongs in state vs. in a selector
-
-## Contents
-- Six rules for state structure
-- Dual structure pattern
-- Status values
-- UI state vs app state
-- What belongs in state vs selectors
-- Read, don't mirror
-- An object with a record inside, never a bare record
-- Default state requirements
-- Resume is `preloadedState`
-- Full branch example
-
-## Six Rules for State Structure
-
-1. **Single source of truth** — data lives in one place, referenced by ID elsewhere. Duplicated data drifts: two copies means two writers. One canonical copy plus ID references means a single write is seen everywhere.
-2. **Reflects what's shown** — store what the UI displays, not raw API shapes or intermediate computations; those get formatted in the api layer or, for a total or a flag, derived in selectors, so state stays a clean mirror of the screen, in the branch's own types and never a client's (see [api.md → The App's Own Types](api.md#the-apps-own-types))
-3. **Optimized for access** — arrays for order, objects for O(1) lookup
-4. **Cache on mutation, not read** — compute at write time, not render time
-5. **Features own their branch** — `cart` owns `cart`, `user` owns `user`. Ownership and blast-radius stay obvious: changing a feature's shape touches only its files, and the branch name answers "where does this state live?"
-6. **Always has defaults** — no `undefined` states; always define a full default, so the shape is knowable from `defaultState` alone and selectors never need `?.` guards (see [Default State Requirements](#default-state-requirements))
-
-## Dual Structure Pattern
-
-Every collection uses both an array (for order) and an object (for lookup):
-
-```typescript
-interface ProductsState {
-	status: LoadingState;
-	items: string[];              // IDs: ['p1', 'p3', 'p2']
-	byId: Record<string, Product>; // Data: { p1: {...}, p2: {...}, p3: {...} }
-}
-```
-
-Why both?
-- `items` preserves server-defined order; sorting is just `items.sort(...)`
-- `byId` gives O(1) access — `byId[id]` vs `items.find(i => i.id === id)`
-- Adding, updating, and removing are all O(1)
-
-### One source of truth, and the structures that assist it
-
-`byId` is the one source of truth for an item. Every other structure a branch keeps about its items is an **assisting structure**: `items` for order, and any further record of items: a grouping by another key (`itemsByAgent`), a filtered or sorted list (`filteredItems`). Three rules keep them honest:
-
-1. **An assisting structure holds keys, never the item.** Nothing in state holds a second copy of an item or of one of its fields: not another branch, not a per-screen slot, not a flow's step data. A journey that follows a run stores `runId` and reads the run through the runs selectors; it does not store `runStatus` or `spendUsd` beside it.
-2. **A reducer keeps `items` together with `byId`, mechanically.** The case that adds an item to `byId` also pushes its key to `items`; the case that removes it removes the key from `items` and from every other record that holds it. No decision is involved, so it is reducer work, and it happens in the same case so the two cannot drift.
-3. **Every other record of items is computed by a listener and stored by a reducer.** Which items belong to a record is business logic, whether the record is a grouping (`itemsByAgent`), a filtered, searched or sorted list (`filteredItems`), or a record that spans branches. The listener computes it and dispatches it ([below](#pre-computed-projections-filtereditems)); the reducer assigns it. The record holds keys only, and whoever needs the items reads each one by its key, directly from the branch that owns it. The listener computes and dispatches before its first `await`, so the record is current in the same turn as the change that caused it.
-
-### Rendering in order:
-```typescript
-state.products.items.map((id) => state.products.byId[id])
-```
-
-### Lookup:
-```typescript
-const product = state.products.byId[productId];
-```
-
-### Adding a new item:
-```typescript
-// Reducer case for addProduct
-.addCase(addProduct, (state, action) => {
-	state.items.push(action.payload.id);
-	state.byId[action.payload.id] = action.payload.product;
-})
-```
-
-### Removing:
-```typescript
-// Reducer case for removeProduct
-.addCase(removeProduct, (state, action) => {
-	state.items = state.items.filter((id) => id !== action.payload.id);
-	delete state.byId[action.payload.id];
-})
-```
-
-## Status Values
-
-Use a consistent set across all branches. Define enum-like values as a `const` hashmap with a derived type — not a TS `enum`, not a bare string union:
-
-```typescript
-export const LOADING_STATES = {
-	idle: 'idle',
-	loading: 'loading',
-	loaded: 'loaded',
-	error: 'error',
-} as const;
-
-export type LoadingState = typeof LOADING_STATES[keyof typeof LOADING_STATES];
-```
-
-Why the const hashmap pattern:
-- No runtime reverse-mapping (TS `enum` quirk)
-- Tree-shakeable — unused keys drop out
-- Iterable: `Object.values(LOADING_STATES)`
-- One source for both the value (for use in code) and the type (for use in interfaces)
-
-Apply the same pattern to any enum-like type — filter values, status values, role types, etc.
-
-In the state shape:
-```typescript
-interface ProductsState {
-	status: LoadingState;  // not isLoading:boolean — covers all 4 states
-	// ...
-}
-```
-
-UI reacts to status:
-```typescript
-if (status === LOADING_STATES.loading) return <Spinner />;
-if (status === LOADING_STATES.error) return <ErrorMessage />;
-if (status === LOADING_STATES.idle) return null;
-// status === LOADING_STATES.loaded — render content
-```
 
-## Pre-computed Projections (`filteredItems`)
+- A new branch needs its `types.ts` and its `initialState`.
+- A value needs a home: a field, a selector, or a second branch.
+- A dialog, a text field, a filter or a theme needs a place.
+- A feature has a wait, a limit or a period.
 
-> Optional pattern — apply when the view shows a filtered, searched, or sorted projection of a collection. Skip it for branches with no filter UI.
-
-When a view renders a derived list (filter, search, sort), the list is stored as a `filteredItems` array alongside `items`. The view iterates `filteredItems` and never recomputes; no selector computes it either:
-
-```typescript
-interface ProductsState {
-	status: LoadingState;
-	items: string[];               // canonical IDs in server order
-	byId: Record<string, Product>;
-	filteredItems: string[];       // the list the view renders — computed by the listener
-	filter: ProductFilter;
-}
-```
+| File | Shows |
+|---|---|
+| `examples/store/devices/types.ts` | A collection, two statuses, a filtered list, two declared sets, two parameters. |
+| `examples/store/devices/devices.reducer.ts` | A complete `initialState`. |
+| `examples/store/ui/types.ts` | The theme, one dialog with a draft, a notice with a deadline, one parameter. |
+| `examples/store/clock/types.ts`, `clock.reducer.ts` | The time now, and the period of a tick as a parameter. |
 
-```typescript
-// View
-state.products.filteredItems.map((id) => state.products.byId[id])
-```
+## Rules
 
-**The listener filters; the reducer stores the result.** Which items match is business logic, and it grows (search over several fields, combined filters, facts from another branch). So it is a listener's job. One listener entry matches every action that can change the list, reads the state after the reducers ran, computes the list with a pure helper, and dispatches it. The reducer case assigns it.
+### A collection is `items` and `byId`
 
-```typescript
-// products.listener.ts
-{
-	matcher: isAnyOf(filterChanged, searchChanged, fetchProductsSuccess, productRemoved),
-	effect: (_, { dispatch, getState }) => {
-		const { items, byId, filter } = getState().products;
-		dispatch(productsFiltered({ filteredItems: filterProducts(items, byId, filter) }));
-	},
-},
+**Why:** a list of objects needs a search for each read by id, and an edit of one entity changes the whole list.
+**Rule:** `items: string[]` holds the ids in the order of the list. `byId: Record<string, T>` holds each entity one time, by its id.
+**Check:** `STORE-M-SECOND-COPY`
+**Code:** `examples/store/devices/types.ts` — `DevicesState`.
 
-// products.reducer.ts
-.addCase(filterChanged, (state, action) => {
-	state.filter = action.payload.filter;       // stores the filter; does not filter
-})
-.addCase(productsFiltered, (state, action) => {
-	state.filteredItems = action.payload.filteredItems;
-})
-```
+### Each fact has one home; each other structure holds ids
 
-`filterProducts` is a pure helper in `lib/utils/`, tested by itself. No reducer calls it.
+**Why:** two copies of one entity are different after the first write that changes only one of them.
+**Rule:** a second structure about the same entities holds ids, never the entities: a filtered list, a selection, the device of a dialog. A value that a second branch holds is read from that branch, not copied. The name of a list of ids is `items`, `filteredItems`, or a name of the domain; never `ids` or `filteredIds`.
+**Check:** `STORE-M-SECOND-COPY`
+**Code:** `examples/store/devices/types.ts` — `filteredItems`, `lastSeenById`; `examples/store/ui/types.ts` — `RenameDeviceDialog.deviceId`.
 
-**The list holds keys, never copies of the items.** `byId` is the one source of truth for an item, and any part of the app can reach it by its key. So `filteredItems`, and any other list or index a feature keeps, holds keys only. State never holds a second copy of an item: not in a filtered list, not in another branch, not in a per-screen slot. If a branch seems to need another branch's item, it stores the key and reads the item through that branch's selector.
+### The initial state is complete
 
-**When the filter needs another branch's facts,** nothing changes: the same listener also matches that branch's actions and reads that branch through its selectors. The list of agents with a run in progress is recomputed by the agents listener when a run changes; the agents reducer still only stores the list it is given. Do not move the list into a selector because "the reducer cannot see the other branch".
+**Why:** a field that is not there at the start makes each reader test for it, and a reader that does not test breaks on the first render.
+**Rule:** the reducer file exports `initialState`, with a value for each field. "No value" is `null`. A state type has no optional field and no `undefined`. Each field of a state type has a comment that says what it holds.
+**Check:** `examples/store/devices/__tests__/devices.reducer.test.ts` — "starts idle, with no devices and an empty search".
+**Code:** `examples/store/devices/devices.reducer.ts` — `initialState`; `examples/store/devices/types.ts` — the comments of `DevicesState`.
 
-**A grouping is the same pattern.** A record of items by another key (`runsByAgent: Record<string, string[]>`) is computed by a listener that matches every action that can change it, and stored by one reducer case. It holds the items' keys; the component that renders a group reads each item by its key from the branch that owns it.
+### A set that the feature declares is a const map
 
-This is the "Cache on mutation, not read" rule applied to projections: the work is done once, when something changes, and the view stays dumb.
+**Why:** a string that is typed in two files has no check, and a search for one of its values finds other words.
+**Rule:** a set of named values that the feature declares is a `const` map with `as const`, and a type that is derived from it, in `types.ts`: the kinds of a failure, the kinds of an event, the themes, the kinds of a notice. Code names the member, never the string. A type that shipped code declares stays as it is.
+**Check:** the search for a quoted member of a set outside `types.ts` gives no result.
+**Code:** `examples/store/devices/types.ts` — `RENAME_FAILURE`, `DEVICE_EVENT`; `examples/store/ui/types.ts` — `THEMES`, `NOTICES`.
 
-**Naming.** `items` / `filteredItems` are the defaults. When a more specific noun fits the branch, rename consistently — `products` / `filteredProducts`, `orders` / `filteredOrders`. Never `ids` / `filteredIds`.
+### Each request has one status
 
-**When to use it.** Views that render a filtered, searched, or sorted slice of a collection.
+**Why:** two booleans for one request have a fourth combination that means nothing.
+**Rule:** a request that the screen shows has a field of the type `LoadingState`, with the values of `LOADING_STATES` from `src/store/types.ts`. The field starts as `idle`. A second kind of request in the same branch has its own field.
+**Check:** `examples/store/devices/__tests__/devices.reducer.test.ts` — "fetchDevices marks the list as loading", "addDevice marks the add as in flight".
+**Code:** `examples/store/devices/types.ts` — `status`, `addStatus`.
 
-**When not to.** A branch with no filter/search/sort UI can render `items.map((id) => byId[id])` directly. Don't add `filteredItems` preemptively — add it the moment a filter, search, or sort is introduced.
+### The list that a screen shows after a filter is a field
 
-## UI State vs App State
+**Why:** the list is prepared when its inputs change, so it is there when the user opens the screen.
+**Rule:** the result of a filter, a sort or a search of a collection is a field of the state, `filteredItems`, with ids. The choice of the user is a second field. A listener computes the list: [listeners.md → A listener computes the list that the screen shows](listeners.md#a-listener-computes-the-list-that-the-screen-shows).
+**Check:** `examples/store/devices/__tests__/devices.listener.test.ts` — the group "a filtered list".
+**Code:** `examples/store/devices/types.ts` — `filteredItems`, `modelFilter`.
 
-Both live in the global store — but in different branches:
+### What a component shows is in the state
 
-```typescript
-// app/ branch — core application state
-app: {
-	loaded: boolean;
-	online: boolean;
-	language: Language;
-}
+**Why:** no listener can read a value that a component holds, and no test can give it.
+**Rule:** the text of a field, a chosen filter, an open dialog, the theme and a notice are fields of the state. The branch is one of three. A value about one feature is in the branch of that feature. A value about the screen that belongs to no feature is in `ui`: the theme, the dialogs, a notice. A value about the app itself is in `app`: loaded, the language.
+**Check:** `COMPONENT-M-USESTATE`
+**Code:** `examples/store/devices/types.ts` — `search`, `modelFilter`; `examples/store/ui/types.ts` — `UiState`.
 
-// ui/ branch — ephemeral UI state
-ui: {
-	dialogs: { clearCart: { show: boolean } };   // one declared entry per application-wide dialog
-	activeTab: TabId;
-	contextMenus: Record<string, { show: boolean }>;
-}
+### Each dialog has one declared entry in `ui.dialogs`
 
-// feature branches — domain data
-products: { status, items, byId }
-cart: { items, byId, show }
-user: { profile, preferences }
-```
+**Why:** one slot with a `kind` for each dialog has fields that mean a different thing for each kind, and no type says which.
+**Rule:** `ui.dialogs.<name>` is one entry for one dialog, with its own type. The entry holds only what the dialog shows: the id of its thing, and the draft that the user types. The progress and the result of the work stay in the domain branch. The case of the close action assigns the entry of `initialState`.
+**Check:** `examples/store/ui/__tests__/ui.reducer.test.ts` — "renameDialogClosed puts the dialog back to its first state".
+**Code:** `examples/store/ui/types.ts` — `RenameDeviceDialog`, `UiState.dialogs`; `examples/store/ui/ui.reducer.ts` — the three cases of the dialog.
 
-Do not use `useState` for a dialog's `show` or for `activeTab` — they belong in the `ui` branch because:
-- Other components may need to know about them
-- They should be inspectable for debugging
-- They follow the same predictable data flow
+### A parameter is a field of the initial state
 
-**Which branch holds a dialog's open state.** The test is the dialog's reach, not its topic:
+**Why:** a number in a listener cannot be changed for a test or for a client with no change of the code.
+**Rule:** a wait, a limit or a period of a feature is a field of `initialState`, with its unit in the name: `searchWaitMs`. A listener or a selector reads it from the state. No reducer case writes it. A test gives a different value through `preloadedState`.
+**Check:** `STORE-M-CASE-WRITES-PARAMS`
+**Code:** `examples/store/clock/clock.reducer.ts` — `tickMs`; `examples/store/devices/devices.reducer.ts` — `searchWaitMs`, `onlineForMs`; `examples/store/ui/ui.reducer.ts` — `noticeMs`.
 
-- **Application-wide UI goes in `ui`.** A confirmation, a modal or an overlay that blocks the whole application is a fact about the screen, even when its subject is one domain entity. "Stop this order?" blocks everything, so its open state is `ui` state.
-- **Local UI may stay in its domain branch.** An element that does not block the application and is not global (an inline expander in a row, a popover or a panel inside one screen) keeps its state beside the data it shows, as one declared field per element (`runs.filterMenuOpen: boolean`) with its own open and close actions. Do not write one generic slot for them (`ui.openPanel: 'filter' | 'sort' | null`), for the same reason as dialogs below.
+### The state holds facts; a selector gives what follows from them
 
-If the project has no `ui` branch yet, the first application-wide dialog creates it. A missing branch is not a reason to keep the dialog in a domain branch. Only the open state moves: the operation the dialog confirms, and its progress and failure, stay in the domain branch.
-
-Declare each dialog as its own named entry, with its own fields and its own open and close actions. Do not write one generic slot (`ui.dialog = { kind, payload }`): a `kind` field hides which dialogs exist and pushes a lookup into whoever reads it.
-
-```typescript
-// ui/ branch — one declared entry per application-wide dialog
-ui: {
-	dialogs: {
-		cancelOrder: { show: boolean; orderId: string | null };
-		clearCart: { show: boolean };
-	};
-}
-```
-
-The dialog's entry holds only what the screen needs to draw it. The operation it confirms (the request, its progress, its result) stays in the domain branch, started by a listener on the dialog's confirm action.
-
-The **theme** is `ui` state too — `ui.theme: ThemeName` with a `themeChanged` action — rendered by one selector as a class on the App root (`selectThemeClassName(state) → "theme-<name>"`). No component toggles a class on `<html>`; see `building-ripe-components/styled.md` for how the class reaches the CSS.
-
-And the rule has no "UI-only" escape hatch: **nothing a component shows is component state.** A check's phase (explainer / running), the countdown it draws, the cells the customer has painted, which key has been pressed — each is a field on the branch that owns the check (`progress`, `clock`), written by a listener, selected by the component. If it is on screen, it is in the store.
-
-## What Belongs in State vs Selectors
-
-**In state:** raw data, fetched from server, user inputs
-
-**In selectors:** computed values and derived data: a total, a flag, a label, keys resolved to items. A filtered, searched or sorted list that a view iterates is state (`filteredItems`), computed by a listener — see Pre-computed Projections above
-
-```typescript
-// ❌ Wrong — computed value in state
-state.cart.totalPrice = items.reduce(...)
-state.cart.itemCount = items.length
-
-// ✅ Correct — computed in selectors
-// Walks the collection, so it is memoised: it runs only when items or byId change
-export const selectCartTotal = createSelector(
-	[(state: RootState) => state.cart.items, (state: RootState) => state.cart.byId],
-	(items, byId) => items.reduce((sum, id) => sum + (byId[id]?.price ?? 0), 0),
-);
-
-// Reads a field, so it is a plain read
-export const selectCartItemCount = (state: RootState) =>
-	state.cart.items.length;
-```
-
-For how to write those selectors — inline vs named, plain function vs memoised — see [selectors.md](selectors.md).
-
-## Read, Don't Mirror
-
-A count or a flag the store already owns is **read**, never copied into a second field or a hook's local counter. A retry control reads `check.attempt`; it does not keep its own `retries`. A "which attempt is this?" label selects the same field. Two writers for one fact is the drift rule 1 exists to prevent, and a mirrored copy is a second writer.
-
-Values that are *computed* from state — "how many checks remain", "is this the last camera step" — are pure helpers in `lib/utils/` or memoised selectors, not fields. The test is the same as rule 4's converse: if a reducer would have to keep it in step with another field on every action, it is derived, and derived means selector.
-
-## An Object With a Record Inside, Never a Bare Record
-
-A branch whose payload is a lookup — checks by id, panels by id — is still an **object** with the record as a named field:
-
-```typescript
-// ✅ store/diagnostics/types.ts
-export interface DiagnosticsState {
-	/** Every check the journey can run, present from the first render with a literal idle default. */
-	checks: Record<CheckId, CheckState>;
-}
-
-// ❌ export type DiagnosticsState = Record<CheckId, CheckState>;
-```
-
-A sibling field can then join without a migration, a selector never has to ask whether a key exists (every id is declared with its default), and the branch reads like every other branch. When the ids are a closed set, declare them as an `as const` map in `types.ts` and derive the union — `INTERACTIVE_CHECK`, `CheckId`, `isCheckId(value)` — so the record is total.
-
-**One bridge between branches.** When a branch keys off another branch's vocabulary (a flow step that *is* a check), exactly one predicate names the bridge — `isInteractiveCheck(stepId): stepId is InteractiveCheck` — and no other code compares the two id spaces. Ordering stays where it is owned (the flow's step list); the lookup branch holds no order of its own.
-
-## Default State Requirements
-
-Every branch must have complete defaults — no `undefined`:
-
-```typescript
-const defaultState: ProductsState = {
-	status: LOADING_STATES.idle,   // not undefined
-	items: [],                     // not undefined
-	byId: {},                      // not undefined
-};
-```
-
-For optional data:
-```typescript
-interface UserState {
-	status: LoadingState;
-	profile: UserProfile | null;  // null, not undefined
-}
-
-const defaultState: UserState = {
-	status: LOADING_STATES.idle,
-	profile: null,                 // explicitly null
-};
-```
-
-**Parameters are defaults too.** Whatever tunes a branch's behaviour — a check's window, its retry ceiling, its grid, the journey's shared timeout and skip flag, a voucher's validity — is declared in the same literal, never in a parallel config module a resolver reads at runtime. The reducer is the declaration of its branch: a reader opens it and sees how a check behaves, in devtools and in a test's `preloadedState` alike, instead of following a resolver into a second file.
-
-```typescript
-// store/diagnostics/diagnostics.reducer.ts (excerpt)
-/** How a check starts: idle, with nothing recorded, tuned by its parameters. */
-function idleCheck(params: CheckParams | null): CheckState {
-	return { status: "idle", verdict: null, payload: null, attempt: 0, clock: IDLE_CLOCK, progress: null, params };
-}
-
-export const initialState: DiagnosticsState = {
-	checks: {
-		touchscreen: idleCheck({ kind: "touchscreen", cellSize: 67, windowMs: 30_000, retryWindowMs: 10_000, maxRetries: 1, /* … */ }),
-		cameraBack: idleCheck({ kind: "camera", cameraSource: "back", testTimeoutMs: 5_000, numberOfObjectsToFind: 3, /* … */ }),
-		battery: idleCheck(null),    // a background check has no parameters
-		// …
-	},
-	sharedTimeoutMs: 20_000,
-	allowTestSkip: false,
-};
-```
-
-`params` is discriminated by `kind` the way `progress` is, so a listener narrows it with the same predicate and a screen selects it (`selectTouchscreenParams(state, step)`). **No case writes it.** Every case that restarts a check goes through `resetCheck(previous)`, which spreads the previous record — `params` included — and sets only the run fields back to idle; a case that assigns `params` or spells a `params:` key outside `initialState` is a finding (`STORE-M-CASE-WRITES-PARAMS`). An override arrives as `makeStore`'s `preloadedState` — the seam resume already uses — never as an action. The ranges a value must sit inside live in `store/limits.ts`: a reducer test asserts the shipped defaults are inside `LIMITS`, and whatever merges a client override clamps once at that boundary. Nothing on the read path clamps.
-
-## Resume Is `preloadedState`
-
-Persisting a session is a listener's job (a `persistenceListener` that watches the actions worth saving and writes a snapshot through `store/persistence/api/storage.ts`). A storage front that more than one branch calls lives in `src/shared/api/` instead: a journey's `saveJourney` / `forgetJourney` are always in `src/shared/api/journeyStorage.ts`, because every journey uses them ([building-ripe-flows → engine.md](../building-ripe-flows/engine.md#surviving-a-refresh)). Reading it back is the **boot's** job, once: `makeStore(router, restoreFrom(await readSavedSession()))`. Resume needs no restore action: the snapshot is `preloadedState`, and the reducers' defaults fill whatever it omits. See [SKILL.md → The Store Root](SKILL.md#the-store-root-reducer-map-rootstate-makestore).
-
-Two consequences for state design:
-
-- **A snapshot is `Partial<RootState>`.** Every branch it omits starts from its reducer's default, so defaults (rule 6) are also the resume contract.
-- **The codec fills in what is never saved.** A running clock, an in-flight status, an open camera do not survive a reload; `restoreFrom` writes their idle defaults (`IDLE_CLOCK`, `status: "idle"`) into the snapshot so the store never starts mid-flight. Export those defaults from the reducer file so the codec and the reducer cannot disagree.
-
-## Full Branch Example
-
-```typescript
-// store/orders/types.ts
-export interface Order {
-	id: string;
-	status: 'pending' | 'processing' | 'complete' | 'failed';
-	total: number;
-	createdAt: string;
-}
-
-export interface OrdersState {
-	status: LoadingState;
-	items: string[];
-	byId: Record<string, Order>;
-	activeOrderId: string | null;
-}
-
-export interface FetchOrdersSuccessPayload {
-	items: string[];
-	byId: Record<string, Order>;
-}
-
-export interface SetActiveOrderPayload {
-	orderId: string;
-}
-```
-
-```typescript
-// store/orders/orders.reducer.ts
-const defaultState: OrdersState = {
-	status: LOADING_STATES.idle,
-	items: [],
-	byId: {},
-	activeOrderId: null,
-};
-
-export const ordersReducer = createReducer(defaultState, (builder) => {
-	builder
-		.addCase(fetchOrders, (state) => {
-			state.status = LOADING_STATES.loading;
-		})
-		.addCase(fetchOrdersSuccess, (state, action) => {
-			state.status = LOADING_STATES.loaded;
-			state.items = action.payload.items;
-			state.byId = action.payload.byId;
-		})
-		.addCase(fetchOrdersFailure, (state) => {
-			state.status = LOADING_STATES.error;
-		})
-		.addCase(setActiveOrder, (state, action) => {
-			state.activeOrderId = action.payload.orderId;
-		});
-});
-```
+**Why:** a stored value that follows from two facts is a third thing to change with each of them, and it is wrong when one write is not done.
+**Rule:** a value that one read of the state gives, with no new array or object, is a selector and not a field: a class name from the theme, "online" from the time of the last event and the time now. The state holds the time of the last event and the time of a deadline, never a flag that some code must change when the time comes.
+**Check:** `examples/store/devices/__tests__/devices.selectors.test.ts` — the group "selectIsOnline".
+**Code:** `examples/store/devices/devices.selectors.ts` — `selectIsOnline`; `examples/store/ui/ui.selectors.ts` — `selectThemeClassName`; `examples/store/ui/types.ts` — `Notice.hideAt`.

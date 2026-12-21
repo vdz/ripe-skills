@@ -1,0 +1,1 @@
+export { CaptureResult } from './CaptureResult';

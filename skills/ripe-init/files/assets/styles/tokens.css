@@ -1,0 +1,22 @@
+/* The first rule in the file, and the only place the layer order is declared */
+@layer reset, tokens, base, client, theme;
+
+@layer tokens {
+	:root {
+		/* ── Primitives ── */
+		--white: #ffffff;
+		--black: #111111;
+		--grey-500: #737373;
+		--blue-500: #2f5bea;
+
+		/* ── Semantic roles ── */
+		--font-body: system-ui, sans-serif;
+		--color-background: var(--white);
+		--color-ink: var(--black);
+		--color-ink-muted: var(--grey-500);
+		--color-accent: var(--blue-500);
+		--space-8: 8px;
+		--space-16: 16px;
+		--text-16: 16px;
+	}
+}

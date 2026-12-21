@@ -3,385 +3,98 @@ name: building-ripe-store
 description: Creates and modifies Redux store branches following The Ripe Method architecture. Mainly responsible for application business logic. Use when adding or changing application features, adding state management, creating Redux branches, writing actions/reducers/listeners, or building API functions. Covers architectural thinking, store structure, state shape, listeners, and the data flow cycle. For full features requiring both state and UI, pair with building-ripe-components and building-ripe-routing.
 ---
 
-# Building Ripe Store Branches
+# Building Ripe Store
 
-## Cardinal Rules
+A store branch holds the data of one feature and the logic that changes it. Each part has one narrow job. The reducer stores. The listener decides. The `api/` functions talk to the world outside the app. The selectors give the data to the components.
 
-These seven rules hold for every task in this skill; the sections below build on them.
+## How to use this skill
 
-**1. Action payloads are interfaces with named fields — always.**
-Every action that carries data has a payload `interface` in `types.ts`. Even single-value payloads.
-```typescript
-// ❌ export type SetRanResultPayload = string;
-// ✅ export interface SetRanResultPayload { ranCode: string; }
-```
-See [action-payloads.md](action-payloads.md) for the full rationale and naming conventions.
+The skill has three kinds of content.
 
-**2. Reducers handle data mapping and low-level data maintenance — never business decisions.**
-Reducers MAY: assign payload fields to state slots; maintain collection invariants (dedupe a push, cascade-delete an entity's satellites within the same branch, store the `filteredItems` list a listener dispatches (the listener filters, never the reducer)); use a small `if` for those invariants. Reducers MAY NOT: make API calls, decide which *action* to take based on state (listener's job), hold business decisions ("is this user an admin?", "should this transition fire a side effect?"). The test: a guard that protects a data invariant → reducer. A guard that gates a business outcome → listener. A reducer never ignores an action because of a phase, a status or an attempt number (`if (state.status === 'saving') return;`), nor because the payload is late: older than what the state holds, or for an entity the screen has left (`if (incoming.updatedAt < existing.updatedAt) return;`): if an action should not count, the listener does not dispatch it. Keep reducer logic to a minimum either way. See [listeners.md → What CAN live in a reducer vs what CAN'T](listeners.md#what-can-live-in-a-reducer-vs-what-cant) for worked examples.
-
-**3. Collections use the dual structure.**
-`items: string[]` for order + `byId: Record<string, T>` for O(1) lookup. Never one without the other. See [state-shape.md](state-shape.md) for the canonical pattern and the optional `filteredItems` projection.
-
-**4. State has complete defaults.**
-No `undefined`. Use `null` for optional refs, `LOADING_STATES.idle` for status, `[]` / `{}` for collections. A fully-defaulted tree makes the shape knowable from `defaultState` alone, lets every selector read fields without `?.` guards, and means a fresh branch renders its empty state instead of throwing on `undefined.map`. The line to hold: `null` is an intentional "no value yet" — it's data. `undefined` is "shape unknown" — a hole in the tree. See [state-shape.md](state-shape.md#default-state-requirements).
-
-**5. Listeners hydrate; components don't fetch.**
-Components don't `dispatch(fetchX())` on mount. Listeners react to navigation, auth, or init signals — so no component owns both "decide when to fetch" and "render the result". That coupling is the thing Ripe removes: left in place it spreads — every page repeats it, every test mocks it. See [listeners.md](listeners.md#pattern-5-preemptive-hydration-via-setlocation).
-
-**6. A selector is memoised exactly when it walks a collection or builds a new value.**
-`useAppSelector` runs its selector again after every action and re-renders when the result is a new reference. So a selector that walks a collection, or returns a new array, object or function, is a module-level `createSelector` from `@reduxjs/toolkit` (already bundled): it then runs only when its inputs changed. A direct slice read, a lookup by key or a primitive from a field is a plain read, inline or named, and is never wrapped in `createSelector`. No selector builds an object or array without memoising it (destructuring an object that exists in state is fine); a rendered list reads keys and each row reads its own item. See [selectors.md](selectors.md#the-shape-that-performs-best).
-
-**7. The app's own types are the truth; the api function formats the response into them.**
-Each branch's `types.ts` declares its state types in its own terms, shaped for the screens. It never aliases or re-exports a service client's types (`type Tutorial = GetTutorialResult["tutorial"]`), and no reducer, listener, selector or component imports them. Only the `api/` functions import the client's types, and each one formats its response into the branch's types. Write the formatter even when it copies every field unchanged: when the schema changes, the api function absorbs the change and the state keeps its shape.
-```typescript
-// ❌ store/player/types.ts
-export type { Tutorial } from "@acme/academy-api-client";
-// ✅ store/player/types.ts declares Tutorial; store/player/api/getTutorial.ts maps the client's answer into it
-```
-See [api.md → The App's Own Types](api.md#the-apps-own-types).
-
-## The Feature Loop
-
-A full Ripe feature is one vertical slice, built in this order. If a spec or interview workflow preceded the task, the loop consumes its decisions — it does not re-open them (see [creating-a-branch.md → Step 0](creating-a-branch.md#step-0-state-composition-is-a-human-decision)).
-
-1. **State first** — understand the state-structure changes; where needed, add a branch: state type, `defaultState`, reducer shell → [state-shape.md](state-shape.md), [creating-a-branch.md](creating-a-branch.md)
-2. **Actions as vocabulary** — name the newly added functionality. Existing actions are often reused — no new actions is a normal outcome. Payloads only where data is actually carried, typed → [action-payloads.md](action-payloads.md)
-3. **Reducer cases** — data mapping and invariant maintenance only (Cardinal Rule 2)
-4. **Listeners** — in the branch, or elsewhere when the cross-branch rule says so; keep them thin → [listeners.md](listeners.md)
-5. **API functions** — new or updated, in the branch's `api/` folder, one file per verb; nothing outside `api/` talks to the network or the platform → [api.md](api.md)
-6. **Root wiring** — register the reducer and the listener array ("Adding a Branch to the Root" below)
-7. **Routes before components** — set up routes to the new feature's assets before the components exist → `building-ripe-routing`
-8. **Components** — as the spec/plan commands → `building-ripe-components`
-9. **Selector optimizations** — decide whether smart selectors apply; add them where they belong → [selectors.md](selectors.md)
-10. **Tests all over, per convention** → [testing.md](testing.md), `building-ripe-tests`
-
-**Verify as you go:** typecheck + the branch's own test files during the build; the full suite once near the end. Refactors the slice doesn't need belong to review, not to this loop.
-
-**Close with verification:** run the feature for real in the browser (e2e), then `ripe-audit` before merge — that's the *standards* axis. Spec fidelity is the outer workflow's job.
-
-## Branch File Structure
-
-```
-store/
-├── store.ts          # the reducer map, RootState, makeStore(router, preloadedState?) (root)
-├── listener.ts       # registerListener + initAppListeners (root)
-├── types.ts          # Shared types (Listener union, LOADING_STATES)
-├── index.ts          # Re-exports + typed hooks
-├── __tests__/
-│   └── makeTestHarness.ts        # the one test harness, built from the same reducer map
-└── products/         # One folder per feature
-	├── api/                      # every side effect of this branch — see api.md
-	│   ├── fetchProducts.ts
-	│   └── updateProduct.ts
-	├── __tests__/
-	│   └── products.reducer.test.ts
-	├── types.ts                  # State shape and payload interfaces, in the branch's own terms — always this name
-	├── products.actions.ts
-	├── products.reducer.ts
-	├── products.selectors.ts     # Optional, only if needed
-	└── products.listener.ts      # or listeners/<concern>.listener.ts when one file would not do
-```
-
-Tests live in `__tests__/` — never alongside source files. Imports use `../` to reach the parent.
-
-The store vocabulary is exactly this: `types`, `actions`, `reducer`, `selectors`, `listener`, `api/`. Decisions live in the listener, defaults in the reducer's literal, and constants in `types.ts` as `as const` maps with their unions derived from them.
-
-A branch that grows past one listener file splits it by concern under `listeners/` (`store/diagnostics/listeners/clock.listener.ts`, `camera.listener.ts`, …) and re-exports the concatenated array from `<feature>.listener.ts`; the root still registers one array per branch.
-
-### Where the store sits in `src/`
-
-```
-src/
-├── assets/         locales/<lang>.ts (typed copy) · styles/tokens.css · <concern>/ images
-├── components/     <Name>/{<Name>.tsx, <Name>.styled.tsx, types.ts, __tests__/}
-├── config.ts       environment only — the ONE module that reads import.meta.env; journey parameters are reducer defaults
-├── lib/
-│   ├── utils/      pure helpers: a value in, a value out, no I/O (structured by concern)
-│   └── modules/    deep implementations that talk to the outside world (bridge, codec, mock flags)
-├── main.tsx        createAppRouter() → makeStore(router, restoreFrom(await readSavedSession())) → <Provider>
-├── shared/
-│   └── api/        api functions that more than one branch calls, each with its formatter in the same file
-└── store/          as above
-```
-
-Two placement tests, and nothing else:
-
-- **`lib/utils` vs `lib/modules`:** does it touch the outside world? No → `utils`. Yes → `modules`. There is no top-level `modules/` beside `lib/`, and no `utils/` scattered under `components/`.
-- **`lib/modules` vs `store/<branch>/api/`:** a module is *how* something is done (the webview bridge's handshake, the snapshot codec); the branch's `api/` is *the call the listener makes*. When a branch uses a module's side-effecting surface, it gets a thin `api/<name>.ts` that re-exports exactly what it calls, so every side effect is still reachable from `store/*/api/` — see [api.md](api.md). A pure codec in `lib/modules/` (no I/O) is imported like any helper.
-
-`lib/utils` may `import type` from `store/<branch>/types` — a helper that shapes a payload needs its interface — and nothing else from the store. `config.ts` exports bare typed constants (`export const isDevBuild: boolean = import.meta.env.DEV`, the shell's boot values) and nothing about the journey — a check's parameters are its record's `params` in the reducer's `initialState`; a grep for `import.meta.env` has exactly one hit.
-
-Code copied in from a library or a sibling app carries a provenance header — where it came from, at which revision, what was kept and what was not — and everything the app does not run is deleted rather than carried. **Its documentation is rewritten on copy, not kept:** a module whose JSDoc describes another tenant's flags is worse than one with none.
-
-Dev-only switches have one home, `lib/modules/mockJourney/` (`flags`, `mockDevice`, `index`). Its index JSDoc names the app's modes. Example, from the trade-in app: full mock (`?mockJourney=1`: the session listener skips the auth handshake and the device api answers with canned facts) and hybrid (`?mockDevice=1`: canned facts, real session). The flags are sessionStorage-sticky so a reload keeps the mode, and every read is guarded by `isDevBuild` from `config.ts` so the module drops out of the production bundle. A branch reaches it through its own `api/` function, never from a component.
-
-## Common Tasks
-
-| What you're doing | Read |
-|---|---|
-| Creating a brand-new feature branch end-to-end | [creating-a-branch.md](creating-a-branch.md) |
-| Adding a new action or payload to an existing branch | [action-payloads.md](action-payloads.md) |
-| Designing or extending state (collections, filters, defaults) | [state-shape.md](state-shape.md) |
-| Writing or naming a selector — inline vs named vs memoised | [selectors.md](selectors.md) |
-| Writing or modifying a listener (single, matcher, debounce, hydration, error handling, a hardware check's run) | [listeners.md](listeners.md) |
-| Adding a network or platform call — where it lives, who may call it, the grep rule | [api.md](api.md) |
-| Handling a failure in a listener — report it, or mark it an expected outcome | [Reporting failures](#reporting-failures) below |
-| Wiring a generated service client — whose types the state uses, where the formatting happens | [api.md → The App's Own Types](api.md#the-apps-own-types) |
-| Deciding which tests a new branch ships with | [testing.md](testing.md) |
-| Looking up the canonical scaffold for root files | [store-templates.md](../ripe-init/store-templates.md) |
-| Anything routing-related | `building-ripe-routing` skill |
-
-## The `Listener` Union
-
-`store/types.ts` defines the `Listener` type that every feature's `<feature>.listener.ts` exports. The Ripe convention is **declarative listener arrays** — each feature exports a `Listener[]` and the root `listener.ts` registers them all in one pass. `Listener` is a discriminated union of the two shapes RTK's `startListening` accepts, so the compiler — not a runtime check — knows which one it is holding:
-
-```typescript
-// store/types.ts (excerpt)
-import type { ListenerEffectAPI, UnknownAction } from "@reduxjs/toolkit";
-import type { AppRouter } from "@/router/types";
-import type { RootState, AppDispatch } from "./store";
-
-/** What every listener is handed beyond the store: the app's router, as `api.extra.router`. */
-export interface ListenerExtra {
-	router: AppRouter;
-}
-
-/**
- * Any RTK action creator, payload or not. Structural: `match` is the type
- * predicate RTK reads, and the call signature is `any`-parametered because
- * call parameters are contravariant — `unknown` would reject every creator
- * with a payload, `never` every one without.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyActionCreator = { type: string; match: (action: unknown) => action is UnknownAction } & ((...args: any[]) => UnknownAction);
-
-export type ListenerEffect = (
-	action: UnknownAction,
-	listenerApi: ListenerEffectAPI<RootState, AppDispatch, ListenerExtra>,
-) => void | Promise<void>;
-
-/** Reacts to one action creator. */
-export interface ActionListener {
-	/** The creator whose actions run the effect; its `.match` narrows the payload inside. */
-	actionCreator: AnyActionCreator;
-	/** Runs after the reducers have seen the action. */
-	effect: ListenerEffect;
-}
-
-/** Reacts to whatever the type predicate admits — `isAnyOf(...)`, or a hand-written guard. */
-export interface MatcherListener {
-	/** Admits the actions that run the effect; the effect narrows again per creator before reading a payload. */
-	matcher: (action: unknown) => action is UnknownAction;
-	/** Runs after the reducers have seen the action. */
-	effect: ListenerEffect;
-}
-
-export type Listener = ActionListener | MatcherListener;
-```
-
-> **Why a union, not one interface with optional fields.** `{ actionCreator?; matcher?; effect }` admits an entry with neither and an entry with both, and the registration code has to cast to reach either. With the union, `"actionCreator" in entry` narrows, and there is exactly one way to hand an entry to RTK:
-
-```typescript
-// store/listener.ts (excerpt)
-import { createListenerMiddleware } from "@reduxjs/toolkit";
-import type { TypedStartListening } from "@reduxjs/toolkit";
-import type { Listener, ListenerExtra } from "./types";
-import type { RootState, AppDispatch } from "./store";
-
-export type AppStartListening = TypedStartListening<RootState, AppDispatch, ListenerExtra>;
-
-/** The one path from a `Listener` entry into RTK — the app and the test harness both use it. */
-export function registerListener(startListening: AppStartListening, entry: Listener): void {
-	if ("actionCreator" in entry) {
-		startListening({ actionCreator: entry.actionCreator, effect: entry.effect });
-	} else {
-		startListening({ matcher: entry.matcher, effect: entry.effect });
-	}
-}
-
-/** Every listener is handed `extra` — the app's router, for its redirects. */
-export function initAppListeners(extra: ListenerExtra) {
-	const listenerMiddleware = createListenerMiddleware({ extra });
-	const startAppListening = listenerMiddleware.startListening.withTypes<RootState, AppDispatch, ListenerExtra>();
-	for (const group of listeners) {
-		for (const entry of group) registerListener(startAppListening, entry);
-	}
-	return listenerMiddleware;
-}
-```
-
-> **Reading the payload.** `effect` receives `UnknownAction`, so a body narrows with the creator's own guard before touching `payload` — `if (!checkStarted.match(action)) return;` — and the payload is fully typed from there. **Never** `action.payload as {...}`: the monorepo's root `.eslintrc.js` sets `@typescript-eslint/consistent-type-assertions` to `assertionStyle: "never"`, the client-apps block leaves it in force, and CI lints with that root config — the app's own flat config is not the gate. For a matcher over several creators, narrow per branch: `if (clockStarted.match(action) || clockResumed.match(action)) { … action.payload.id … }`.
-
-`LOADING_STATES` and `LoadingState` also live in `store/types.ts`. See [store-templates.md](../ripe-init/store-templates.md) for the canonical scaffold (const hashmap + derived type, not a TS `enum`).
-
-## The Store Root: Reducer Map, `RootState`, `makeStore`
-
-`store.ts` holds the reducer map as a plain exported object and spells the root type from it. There is no `combineReducers`, no `rootReducer` module, and no `ReturnType<typeof store.getState>` — the type has to exist before any store does, because the factory accepts part of it:
-
-```typescript
-// store/store.ts
-import { configureStore } from "@reduxjs/toolkit";
-import type { StateFromReducersMapObject } from "@reduxjs/toolkit";
-import type { AppRouter } from "@/router/types";
-import { initAppListeners } from "./listener";
-import { sessionReducer } from "./session/session.reducer";
-import { flowsReducer } from "./flows/flows.reducer";
-import { productsReducer } from "./products/products.reducer";
-
-/** Exported for the test harness, which builds an isolated store with exactly this shape. */
-export const reducer = {
-	session: sessionReducer,
-	flows: flowsReducer,
-	products: productsReducer,
-};
-
-export type RootState = StateFromReducersMapObject<typeof reducer>;
-
-/**
- * A factory, not a module-level constant, because two things exist before the
- * store does: the router, handed to every listener as `extra` for its
- * redirects, and the saved session the boot reads and hands in here. Every
- * branch the snapshot does not mention starts from the default its reducer
- * declares. There is no restore action and no reducer wrapper.
- */
-export function makeStore(router: AppRouter, preloadedState?: Partial<RootState>) {
-	return configureStore({
-		reducer,
-		preloadedState,
-		middleware: (getDefaultMiddleware) => getDefaultMiddleware().prepend(initAppListeners({ router }).middleware),
-	});
-}
-
-export type AppStore = ReturnType<typeof makeStore>;
-export type AppDispatch = AppStore["dispatch"];
-```
-
-```typescript
-// main.tsx (excerpt) — the router first; resume is preloadedState, nothing else
-const router = createAppRouter();
-const store = makeStore(router, restoreFrom(await readSavedSession()));
-store.dispatch(bootstrapRequested());
-```
-
-`restoreFrom` is a pure codec in `lib/modules/persistence/` that turns whatever was saved into a `Partial<RootState>` (or `undefined`), filling in the fields a snapshot never carries (a clock, an in-flight status). Persisting is a listener's job — see [listeners.md](listeners.md) — reading back is the boot's, once.
-
-## Adding a Branch to the Root
-
-After scaffolding the branch (see [creating-a-branch.md](creating-a-branch.md)), wire it into the root:
-
-**`store/store.ts`** — add to the exported `reducer` map (`RootState` follows automatically):
-```typescript
-import { productsReducer } from "./products/products.reducer";
-// ...
-export const reducer = {
-	// ...existing
-	products: productsReducer,
-};
-```
-
-**`store/listener.ts`** — add to the `listeners` array:
-```typescript
-import { listener as productsListener } from "./products/products.listener";
-// ...
-const listeners: Listener[][] = [
-	// ...existing
-	productsListener,
-];
-```
-
-A branch isn't live until **both** are registered. Registration order is almost never load-bearing — RTK runs matching listeners concurrently — but when it is (a hardware-release listener that must fire before the one that moves the cursor and opens the next device), put the dependency in a comment on the array.
-
-## Reporting failures
-
-A failure the user can recover from still has to reach an engineer. Every listener that meets one **reports** it to the error-reporting seam (`lib/modules/monitoring`, scaffolded by `ripe-init`) and then dispatches its failure action. The terms below are the ones in ripe-skills `GLOSSARY.md` → Error reporting.
-
-| What the listener met | Call |
-|---|---|
-| An **error**: a thrown exception it caught | `reportError(where, error, details?)` |
-| A **failure**: an api function's `{ ok: false, reason }` that this call site does not expect | `reportFailure(where, reason, details?)` |
-| An **unexpected state**: one the journey should make impossible | `reportUnexpected(where, message, details?)` (warning level, never pages anyone) |
-| An **expected outcome**: a reason the journey plans for (cancelled, not eligible, validation failed) | nothing; mark the line `// expected: <reason>` |
-
-`where` is `<branch>/<listener>`, such as `products/fetchProducts`. A failure is grouped by `[where, reason]`, so keep `reason` a fixed string and put variable facts in `details`. `details` holds ids and counts, never customer data.
-
-The rules:
-
-1. **Report, then dispatch the failure action.** The report goes first because the dispatch runs reducers and other listeners synchronously, and the report has to go out even if one of them throws. The report never changes what the user sees; the failure action does. Every report is followed by a failure action, with no exception: a listener never reports and then dispatches nothing. When the screen has nothing to show today, the action still ends the wait in state (a status leaves `loading`, a step leaves `checking`), so nothing waits forever on a failure only the monitoring tool heard about.
-2. **The call site decides.** The same reason can be expected in one journey and a defect in another, so the listener that handles the result decides, reason by reason. The api function never reports, and neither does the reducer. An expected outcome dispatches with `// expected: <reason>` on the dispatch line, so the decision is visible and `ripe-audit` leaves the line alone.
-3. **Only through the shared api front.** A listener imports the report calls from `@/shared/api/monitoring`, the one file that re-exports them; every branch uses it, so no branch keeps its own copy. It never imports `@/lib/modules/monitoring` directly. This is the same rule as any other api (see [api.md → Thin Fronts](api.md#thin-fronts-over-libmodules)), and the test mocks it with `vi.mock` like any other api.
-4. **Components never report.** A component dispatches and renders. A render crash is caught by the monitoring driver's root error handler, outside the store.
-
-```typescript
-// src/shared/api/monitoring.ts — the one front, used by every branch's listener
-export { reportError, reportFailure, reportUnexpected, setMonitoringContext } from "@/lib/modules/monitoring";
-```
-
-```typescript
-// store/products/products.listener.ts (excerpt)
-import { reportError, reportFailure } from "@/shared/api/monitoring";
-import { getProducts } from "./api/getProducts";
-
-{
-	actionCreator: fetchProducts,
-	effect: async (_, { dispatch }) => {
-		try {
-			const result = await getProducts();
-			if (result.ok) {
-				dispatch(fetchProductsSuccess({ products: result.products }));
-				return;
-			}
-			if (result.reason === "notInRegion") {
-				dispatch(fetchProductsFailure({ reason: result.reason })); // expected: notInRegion
-				return;
-			}
-			reportFailure("products/fetchProducts", result.reason);
-			dispatch(fetchProductsFailure({ reason: result.reason }));
-		} catch (err) {
-			reportError("products/fetchProducts", err);
-			dispatch(fetchProductsFailure({ reason: "serverError" }));
-		}
-	},
-},
-```
-
-Each listener entry that can report ships with two tests: one that asserts the failure was reported, and one that asserts an expected outcome was not. See `building-ripe-tests` → [listener-tests.md → Asserting a Report](../building-ripe-tests/listener-tests.md#asserting-a-report).
-
-## Workflow Checklist
-
-```
-Store Branch Progress:
-- [ ] Create store/[feature]/ folder
-- [ ] Create types.ts: state shape + payload interfaces
-- [ ] Create [feature].actions.ts: createAction for each event
-- [ ] Create [feature].reducer.ts: defaultState + simple assignment cases
-- [ ] Create api/[verb][Feature].ts: every network/platform call of this branch, called only from its listener — see api.md
-- [ ] Create [feature].listener.ts: export Listener[] with business logic + error handling
-- [ ] Create __tests__/[feature].reducer.test.ts + [feature].listener.test.ts — see `building-ripe-tests`
-- [ ] Register reducer in store.ts `reducer` map
-- [ ] Register listener array in listener.ts `listeners`
-- [ ] Verify: reducer `if`s guard data invariants only (e.g. member exists before delete/update) — no business decisions, no API calls
-- [ ] Verify: payloads arrive pre-formatted (match state shape)
-- [ ] Verify: service-client types are imported under `api/` only; `types.ts` declares its own (Cardinal Rule 7)
-- [ ] Verify: listeners handle all error cases — each one reports, then dispatches, or is marked `// expected: <reason>` (see Reporting failures)
-- [ ] Verify: report calls come from `@/shared/api/monitoring`, and no component reports
-- [ ] Verify: no useEffect in components fetching this branch's data
-- [ ] Verify: no `as` in the branch (narrow with `.match`, type predicates, typed factories)
-- [ ] Verify: lint the way CI does — from the repo root with the root config — before every commit
-```
-
-**Import aliasing:** Use `@` as alias for `src/` in all imports (e.g., `@/store/types`, `@/lib/modules/webview`).
-
-## References
-
-| Document | When to read | What's covered |
+| Content | Where | What to do |
 |---|---|---|
-| [creating-a-branch.md](creating-a-branch.md) | Creating a brand-new feature branch end-to-end | 8 steps, file-by-file templates (types, actions, reducer, api, listener, tests), root registration |
-| [state-shape.md](state-shape.md) | Designing branch state, picking defaults, handling filtered/searched/sorted views | Six rules, dual structure, pre-computed projections (`filteredItems`), `LOADING_STATES`, defaults, full branch example |
-| [selectors.md](selectors.md) | Writing or naming a selector; deciding inline vs named vs memoised | Named-selector criteria, plain function vs `createSelector`, the memoisation test, React 19 / React Compiler, parametric selectors |
-| [action-payloads.md](action-payloads.md) | Adding actions, designing payloads, naming | Payload-as-interface rule, action naming, actions file template, common pitfalls |
-| [listeners.md](listeners.md) | Writing or modifying a listener | 13 patterns (single, matcher, predicate, debounce, preemptive hydration, two-listener intent chain, concurrency, concurrent-action guards, confirm window, one clock listener, liveness key, watchdog over unclocked time, release backstop), error handling, action chains, common mistakes |
-| [api.md](api.md) | Adding a network or platform call | The `store/<branch>/api/` rule, the grep, the app's own types (formatting a client's response), thin fronts over `lib/modules`, hardware modules keyed by id with a generation counter, `config.ts` as environment only |
-| [testing.md](testing.md) | Deciding which tests a new branch needs | The branch's test files, coverage expectations, pointers into `building-ripe-tests` |
-| [store-templates.md](../ripe-init/store-templates.md) | Looking up the canonical scaffold for root files | Initial files generated by `ripe-init`; canonical source for `LOADING_STATES` |
-| `building-ripe-routing` skill | Routing setup, the `setLocation` bridge, route-driven hydration | Separate skill — load it if the task touches routes or navigation |
+| A rule | The guides. Each rule has a **Why**, a **Rule**, a **Check** and a **Code** line. | Obey it. A rule changes only with a decision of the owner. |
+| Shipped code | `files/` | Copy it to `src/`, same relative path, with no change. |
+| Shipped code of local persistence | `files-local-persistence/` | Copy it in the same way, only when the feature is on: [local-persistence.md](local-persistence.md). |
+| An example | `examples/`, each file with its tests | Copy the nearest one. Change only the names and the work. |
+
+Where the guides say nothing, the choice is the builder's.
+
+**The nuance mark.** A file of the branch can need a construct that the examples do not use: a timer, `delay`, `cancelActiveListeners`, `fork`, `take`, `condition`, `getOriginalState`, a cast, a lint or type suppression. Put `// NUANCED: <reason>` on the line immediately before it, and report it to the owner. Each mark is a question for the next version of this skill.
+
+The shipped code and the examples need a project that `ripe-init` made: the `Listener` type, `LOADING_STATES`, the `appStarted` action, the `setLocation` bridge, `reportError` and `makeTestHarness`.
+
+## The whys
+
+1. **A reducer stores; a listener decides.** A decision in a reducer does not show in the list of actions: the action says one thing and the state holds a different thing. A decision in a listener is an action that a person can read and a test can assert.
+2. **One folder talks to the world outside the app.** A call from a component or a reducer has no report, no fake for a test, and no single place to change when the server changes.
+3. **The screen shows the state, and only the state.** No listener can read a value that a component or a module variable holds, and no test can give it.
+4. **Each fact has one home.** Two copies of one fact are different after the first write that changes only one of them.
+5. **An answer arrives late.** While a call is in flight, the user types, leaves or asks again. An answer that is written with no check puts old data on top of new data.
+6. **A failure has two readers.** The user needs a screen that stops its wait. The engineer needs a report. A failure that reaches only one of them is a spinner that does not stop, or a defect that nobody knows.
+7. **Data is ready before the screen asks for it.** A list that is prepared when its inputs change is there when the user opens the screen. A list that a component prepares is computed again in each render.
+8. **Hard cases are copied, not written.** A wait, a cancel and a restore each have cases that the tests of one branch do not find. The shipped helpers have the tests.
+
+## The files of a branch
+
+```
+src/store/types.ts                    from ripe-init: Listener, LOADING_STATES
+src/store/store.ts                    from ripe-init: the reducer map and makeStore. One edit for each branch.
+src/store/listener.ts                 from ripe-init: the list of listener arrays. One edit for each branch.
+src/store/optimistic.ts               shipped: keepBefore
+src/store/waits.ts                    shipped: latestRun, eachTick
+src/store/__tests__/settle.ts         shipped: the wait of a listener test
+src/store/snapshot/                   shipped, only with local persistence on: the action of the restore
+src/store/<feature>/
+├── types.ts                          the state, the declared sets, one interface for each payload
+├── <feature>.actions.ts              the actions
+├── <feature>.reducer.ts              initialState, and one case for each action that is stored
+├── <feature>.selectors.ts            the selectors
+├── <feature>.listener.ts             the decisions and the calls
+├── api/<function>.ts                 one file for each call; only the listener calls it
+├── api/__tests__/                    one test file for each api function
+└── __tests__/                        the tests of the reducer, the listener and the selectors
+src/lib/utils/<feature>/              pure functions: a computation that a listener calls
+src/lib/modules/<module>/             a service module: an object that stays open, such as a live feed
+src/lib/modules/persistence/          shipped, only with local persistence on: the read and the saves of the whole state
+src/shared/api/                       api functions that more than one branch calls, such as monitoring
+src/config.ts                         from ripe-init: the one file that reads import.meta.env
+```
+
+## The examples
+
+Three branches and two helpers are the code for the rules. Each one has its tests.
+
+| Example | Shows |
+|---|---|
+| `examples/store/devices/` | A list from the server, typed text, an optimistic edit, a filtered list, a refused second request, a live feed, a log with a maximum, the restore of a branch with requests. Also the code of `building-ripe-routing`: a selection from the address, a corrected address, a listener that navigates. |
+| `examples/store/ui/` | The theme, the restore of a branch, a dialog with a draft, clean-up after a different branch, a notice with a deadline. |
+| `examples/store/clock/` | The one clock of the app. |
+| `examples/lib/utils/devices/filterDevices.ts` | A computation as a pure function. |
+| `examples/lib/modules/deviceFeed/` | A service module. |
+
+## What to read
+
+| The task | Guide |
+|---|---|
+| Add a branch from the start, and register it | [creating-a-branch.md](creating-a-branch.md) |
+| Decide what the state holds, and in which branch | [state-shape.md](state-shape.md) |
+| Name an action; decide what its payload holds | [action-payloads.md](action-payloads.md) |
+| Write a listener or a reducer case: a request, a failure, a refusal, typed text, an optimistic edit, a live feed, a clock | [listeners.md](listeners.md) |
+| Keep the state after a reload; give a branch its saved state back | [local-persistence.md](local-persistence.md) |
+| Call a server, the browser or a device | [api.md](api.md) |
+| Read the state in a component or a listener | [selectors.md](selectors.md) |
+| Know which tests a branch has | [testing.md](testing.md) |
+
+## The other Ripe skills
+
+- `ripe-init` — makes the project: `src/store/types.ts`, `store.ts`, `listener.ts`, the `app` and `router` branches, the monitoring functions, `makeTestHarness`.
+- `building-ripe-components` — a component reads with a selector and dispatches an action. It holds no data of its own.
+- `building-ripe-routing` — the `setLocation` bridge, and the listener that asks for the data of a page.
+- `building-ripe-flows` — a journey of steps. Its listener, selectors, `api/` functions and reducer are ordinary store parts, so all the rules of this skill apply.
+- `building-ripe-tests` — `makeTestHarness` and the shapes of the tests.
+- `ripe-audit` — `checklists/store.md` holds the `STORE-*` checks that the **Check** lines name. `scripts/nuance-marks.mjs` is the nuance check.
+
+## Proven on
+
+React 18 and 19, React Router 6 and 7 (`react-router-dom`), Redux Toolkit 2, React Redux 9. Each shipped file and each example is type-checked, linted and tested in the proof app of this package, on each of the four combinations of React and React Router.

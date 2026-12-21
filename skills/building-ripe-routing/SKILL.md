@@ -5,132 +5,89 @@ description: Sets up and modifies React Router configuration following The Ripe 
 
 # Building Ripe Routing
 
-## Routes Are Feature Affordances — Design Them Early
+The address is part of the design of a feature. The router gives each change of the address to the store as one action, `setLocation`. A listener reads the address and stores what it names. The screen shows the state. When the app must move the address, a listener moves it.
 
-In Ripe, the URL **is part of the feature design**, not a finishing touch. Every feature decision intersects with routing:
+## How to use this skill
 
-| Decision | Route impact |
-|---|---|
-| What does the user select? | Route param (`/demos/:shorthand`) |
-| What modes does the feature have? | Each mode is a route or sub-route (`/demos/new`, `/demos/:shorthand`, `/demos/:shorthand/edit`) |
-| What filters / sorts does the user pick? | Each is a query param (`?filter=...&sort=...&q=...`) |
-| When should data be hydrated? | On the `setLocation` that enters the route — see [hydration.md](hydration.md) |
-| What state should reset when the user leaves? | Listeners that react to `setLocation` and clear branch state on exit |
-| What should be bookmarkable / shareable? | Anything in the URL — pick which feature-state fields earn a URL slot |
+The skill has three kinds of content.
 
-**Design routes before components.** When starting a feature, map the user-visible flow to a URL tree first. The result drives the shape of `state.X`, the listener entries that react to `setLocation` (hydrate on enter, clean up on exit, scope cross-branch UI to matching params), and the component composition (each route's `element:` is the entry component).
-
-### State is the source of truth — listeners reconcile URL → state
-
-The store is the **source of truth**; the URL is an external artifact that replicates some of that truth for linkability / shareability / browser-history reasons. The two are kept in sync by a listener that watches `setLocation`, identifies what the URL says, and dispatches actions to update whichever state slot needs to change.
-
-```typescript
-// ❌ Don't derive feature state from the URL at read time
-const isNewMode = useAppSelector((s) => !!matchPath('/demos/new', s.router.location?.pathname));
-
-// ✅ Keep mode in state; a listener reconciles state from setLocation
-{
-	actionCreator: setLocation,
-	effect: async (action, { dispatch, getState }) => {
-		const path = action.payload.location.pathname;
-		const state = getState();
-
-		if (matchPath('/demos/new', path)) {
-			if (state.current.mode !== 'new') dispatch(startNewDemo());
-			return;
-		}
-		// ...other matches reconcile other state slots...
-	},
-},
-```
-
-The URL changing is an **input event** like any other. The listener decides what state needs to update; reducers do the assignment. Components read state, not the URL.
-
-(Components MAY use `useParams()` for the rare case where the URL param is the only useful identifier — but they don't decide feature behaviour from the URL. The listener already updated state by the time the component renders.)
-
-### Routes drive cross-branch behaviour
-
-A feature mounting under `/demos/:shorthand` triggers several listeners off the same `setLocation`:
-- `demos.listener` hydrates the entity (`fetchDemoById` on cache miss)
-- `current.listener` sets the selection (`selectDemo({ shorthand })`)
-- `toolbar.listener` switches modes
-- `upload.listener` scopes `UploadProgress` to the matching demo via the upload-shorthand stamp
-
-All separate listeners reacting to the same `setLocation`. No single orchestrator — see [building-ripe-store/listeners.md → Pattern 7: Listener Concurrency](../building-ripe-store/listeners.md#pattern-7-listener-concurrency).
-
-### Rule of thumb
-
-**If you can describe what the user is doing by reading the URL bar alone, the feature design is on track.** If you have to inspect Redux state to know what the user is looking at, the URL is under-specified — go back to [Step 0: State Composition](../building-ripe-store/creating-a-branch.md#step-0-state-composition-is-a-human-decision) and redesign.
-
-## File Structure
-
-All routing config lives in `src/router/`:
-
-```
-src/router/
-├── router.ts         # createAppRouter(): the one router, made in main.tsx before the store
-├── routes.tsx        # Route tree with named routes
-└── types.ts          # AppRouteObject, AppRouter, route param types
-```
-
-The router has its own store branch at `store/router/`:
-
-```
-store/router/
-├── router.actions.ts
-├── router.reducer.ts
-└── types.ts
-```
-
-## Common Tasks
-
-| What you're doing | Read |
-|---|---|
-| Setting up routing on a fresh project | [setup.md](setup.md) |
-| Adding a new route to the tree | [setup.md](setup.md#route-definitions) |
-| Wiring `App.tsx` to the store | [setup.md](setup.md#the-bridge-apptsx) |
-| Hydrating data for a route on entry | [hydration.md](hydration.md) |
-| Cleaning up state on route exit | [hydration.md](hydration.md#same-idempotency-rule-for-user-left-a-route-listeners) |
-| Navigating programmatically from a listener | [navigation.md](navigation.md) |
-| Correcting a URL the store resolved to another place | [navigation.md](navigation.md#when-the-url-disagrees-with-the-store) |
-| Navigating from a component | [navigation.md](navigation.md#in-component-navigation) |
-
-## What Belongs Where
-
-| Concern | Where | Example |
-|---------|-------|---------|
-| Router instance | `src/router/router.ts`, made in `main.tsx` | `createAppRouter()`, then `makeStore(router)` |
-| Route tree | `src/router/routes.tsx` | Named `AppRouteObject[]` |
-| Location → Redux | `App.tsx` useEffect | `dispatch(setLocation({ location }))` |
-| Route state in store | `store/router/` | Full `Location` object |
-| Data hydration on route | Feature listeners | `matchPath` → `dispatch(fetch...)` |
-| User-initiated navigation | Components | `useNavigate()` |
-| Route params as lookup keys | Components | `useParams()` → `useAppSelector(byId[id])` |
-| Post-logic redirects | Listeners | `extra.router.navigate(...)`, the router `makeStore` hands in |
-| URL correction to the resolved place | Listeners | `extra.router.navigate(address, { replace: true })` |
-
-## Workflow Checklist
-
-```
-Routing Progress:
-- [ ] Create src/router/ folder with router.ts, routes.tsx, types.ts
-- [ ] main.tsx: `createAppRouter()` before `makeStore(router)`; the store hands it to listeners as `extra`
-- [ ] Define AppRouteObject type with name property
-- [ ] Create route tree in routes.tsx
-- [ ] Create store/router/ branch (actions, reducer, types)
-- [ ] Bridge in App.tsx: useLocation → dispatch(setLocation({ location }))
-- [ ] Add setLocation listeners in feature branches for hydration
-- [ ] Verify: components don't fetch data on mount
-- [ ] Verify: useNavigate used for user navigation, not data loading
-- [ ] Verify: listeners navigate through `extra.router`
-- [ ] Verify: every dispatching branch in setLocation listeners has an idempotency guard
-```
-
-## References
-
-| Document | When to read | What's covered |
+| Content | Where | What to do |
 |---|---|---|
-| [setup.md](setup.md) | Setting up routing or adding routes | Router factory and boot order, route definitions, App.tsx bridge, router store branch |
-| [hydration.md](hydration.md) | Wiring data hydration to routes | Preemptive hydration via listeners, idempotency rules for entry and exit listeners |
-| [navigation.md](navigation.md) | Navigating programmatically or from components | `extra.router.navigate` from listeners, correcting a URL the store disagrees with, `useNavigate` + `useParams` in components |
-| `building-ripe-store` skill | Listener patterns the routing skill builds on | Pattern 5 (preemptive hydration), Pattern 7 (concurrency), cardinal rule #5 |
+| A rule | The guides. Each rule has a **Why**, a **Rule**, a **Check** and a **Code** line. | Obey it. A rule changes only with a decision of the owner. |
+| Shipped code | The templates of `ripe-init`: the router, the routes, the bridge hook that `App` calls, the `router` branch. | `ripe-init` writes them. Change only `src/router/routes.tsx`. |
+| An example | `building-ripe-store/examples/store/devices/`, with its tests | Copy the nearest group of entries. Change only the names and the work. |
+
+Where the guides say nothing, the choice is the builder's.
+
+**The nuance mark.** A file can need a construct that the examples do not use: a write to `window.history`, a move in the history such as `navigate(-1)`, a cast, a lint or type suppression. Put `// NUANCED: <reason>` on the line immediately before it, and report it to the owner. The rule and the list of constructs are in [building-ripe-store → SKILL.md](../building-ripe-store/SKILL.md#how-to-use-this-skill).
+
+## The whys
+
+1. **A change of the address is an input, as a tap is.** An input comes into the store as an action. Then a listener can decide what it changes, and a test can send it.
+2. **The state is the source of the screen. The address is a copy of a part of it.** The copy is there for links, for the history of the browser and for a refresh. A component that reads the address to decide what it shows holds a decision that no listener reads and no test gives.
+3. **`setLocation` comes more often than the user moves.** It comes for a child route, for a change of the search text or of the hash, and for a navigation that a listener made. An entry that dispatches each time does its work again for the same place, on top of work that is in progress.
+4. **The router is one live object.** A listener that imports it closes a cycle of imports: the routes import the screens, the screens import the store, the store imports each listener. A production bundle can then read a module before it is ready. No type check and no test finds that.
+5. **Back must not go to an address that was wrong.** An address that the app corrects with a new history entry stays behind the user. Back returns to it, and the app corrects it again.
+
+## Design the addresses first
+
+Write the tree of addresses of a feature before its components. Each decision of the design has a place in the address or in the state.
+
+| The decision | Where it goes |
+|---|---|
+| What does the user choose? | A parameter of the route: `/devices/:deviceId` |
+| Which modes does the feature have? | One route for each mode: `/devices/:deviceId`, `/devices/:deviceId/capture` |
+| Which filters and sorts does the user set? | The search part of the address, for each one that a link must keep |
+| When does the data of the page arrive? | On the `setLocation` that names the page: [address-to-state.md](address-to-state.md) |
+| What stops when the user leaves? | On the `setLocation` that names a different page: [address-to-state.md](address-to-state.md#leaving-a-page-is-read-from-the-state-and-the-new-address) |
+| What can the user share or save as a link? | Only the values that are in the address |
+
+A person who reads only the address bar must know what the user does. If the state must be read to know that, the address does not say enough.
+
+## The files
+
+```
+src/router/router.ts              from ripe-init: createAppRouter()
+src/router/routes.tsx             from ripe-init: the tree of routes. One edit for each page.
+src/router/types.ts               from ripe-init: AppRouter
+src/hooks/useLocationBridge.ts    from ripe-init: the bridge, which dispatches setLocation
+src/components/App/App.tsx        from ripe-init: calls the bridge one time
+src/store/router/                 from ripe-init: the setLocation action, and the branch that holds the location
+src/store/types.ts                from ripe-init: ListenerExtra, which gives the router to each listener
+src/store/<feature>/<feature>.listener.ts    the entries that read the address and move it
+```
+
+## The examples
+
+The code of the rules is in the `devices` branch of `building-ripe-store`. Each group has its tests in `examples/store/devices/__tests__/devices.listener.test.ts`.
+
+| Group of entries in `examples/store/devices/devices.listener.ts` | Shows |
+|---|---|
+| `HYDRATION FROM THE ADDRESS` | The data of a page arrives when the address names the page. |
+| `A SELECTION FROM THE ADDRESS` | The address names a device, and the state holds its id. The same address again dispatches nothing. |
+| `A CORRECTED ADDRESS` | The address names a device that the list does not have. The listener replaces the address. |
+| `A LISTENER NAVIGATES` | After a success, the listener moves the address with the router of the store. |
+| `A LIVE FEED` | Something opens when the user arrives on a page, and closes when the user leaves. |
+
+The steps of a journey have their own shipped address code: [building-ripe-flows → journey-address.md](../building-ripe-flows/journey-address.md).
+
+## What to read
+
+| The task | Guide |
+|---|---|
+| Make the router; add a page; know what the bridge and the `router` branch do | [setup.md](setup.md) |
+| Get the data of a page; store what the address names; stop something when the user leaves | [address-to-state.md](address-to-state.md) |
+| Move the address from a listener; correct an address; navigate from a component | [navigation.md](navigation.md) |
+
+## The other Ripe skills
+
+- `ripe-init` — writes the router, the routes, the bridge and the `router` branch.
+- `building-ripe-store` — the listener entries. The rule for the data of a page is there: [listeners.md](../building-ripe-store/listeners.md#a-listener-asks-for-the-data-of-a-page-a-component-does-not).
+- `building-ripe-flows` — the address of each step of a journey.
+- `building-ripe-components` — a component reads the state and dispatches an action.
+- `building-ripe-tests` — `makeTestHarness` gives each listener a memory router, and a test reads where the listener went.
+- `ripe-audit` — `checklists/routing.md` holds the `ROUTING-*` checks that the **Check** lines name.
+
+## Proven on
+
+React 18 and 19, React Router 6 and 7 (`react-router-dom`), Redux Toolkit 2, React Redux 9. Each example is type-checked, linted and tested in the proof app of this package.

@@ -5,122 +5,60 @@ description: Initializes a Ripe architecture project in the current working dire
 
 # Ripe Init
 
-## Before You Start
+Each file of a new project is a shipped file of this package. The proof app of the package type-checks, lints and tests the same bytes. Copy each file with no change. Do not write a file of the scaffold from memory.
+
+## Before you start
 
 Ask the user for:
-1. **Project name** — kebab-case (e.g. `my-app`). Used in `package.json` only — all files are written into the current working directory.
 
-Then read `config-templates.md`, `store-templates.md`, `app-templates.md`, `assets-templates.md` and `monitoring-templates.md` before creating any files.
+1. **The name of the project**, in kebab-case (`my-app`). The files go into the current working directory.
+2. **Local persistence: on or off.** Off is the default: a reload starts the app again. On: the app saves the whole state in the storage of the browser and gives it back after a reload. Before you ask, tell the user the three facts of `building-ripe-store` → [local-persistence.md](../building-ripe-store/local-persistence.md#before-the-feature-goes-on).
 
-The app reports from its first commit through the error-reporting seam and the Console driver. The scaffold adds no vendor package: a vendor driver comes later, from the `setup-fe-error-monitoring` skill, behind the same seam.
+## The steps
 
----
+1. Copy the files of this table, with the same relative paths.
 
-## Substitutions
+| Copy | To |
+|---|---|
+| `files-root/` of this skill | the root of the project. `gitignore` becomes `.gitignore`. |
+| `files/` of this skill | `src/` |
+| `files/` of `building-ripe-store` | `src/` |
+| `files/` of `building-ripe-components` | `src/` |
+| `files/` of `building-ripe-tests` | `src/` |
+| `scripts/nuance-marks.mjs` of `ripe-audit` | `scripts/` |
 
-Replace these placeholders in all templates before writing:
-
-| Placeholder | Replace with |
-|-------------|-------------|
-| `PROJECT_NAME` | The kebab-case project name provided by the user |
-
----
-
-## File Creation Checklist
-
-Create these files; the scaffold is done when every entry exists.
-
-### Configuration
-- [ ] `package.json` — see config-templates.md
-- [ ] `tsconfig.json` — see config-templates.md
-- [ ] `tsconfig.node.json` — see config-templates.md
-- [ ] `eslint.config.js` — see config-templates.md
-- [ ] `vite.config.ts` — see config-templates.md
-- [ ] `src/vite-env.d.ts` — see config-templates.md
-- [ ] `src/setupTests.ts` — see config-templates.md
-- [ ] `index.html` — see config-templates.md
-- [ ] `.gitignore` — see config-templates.md
-
-### Entry Point
-- [ ] `src/main.tsx` — see app-templates.md
-
-### Components
-- [ ] `src/components/App/App.tsx` — see app-templates.md
-- [ ] `src/components/App/App.styled.tsx` — see app-templates.md
-- [ ] `src/components/App/index.ts` — see app-templates.md
-- [ ] `src/components/GlobalStyle/GlobalStyle.tsx` — see assets-templates.md
-- [ ] `src/components/GlobalStyle/index.ts` — see assets-templates.md
-
-### Assets: locale and tokens
-- [ ] `src/assets/locales/en.ts` — see assets-templates.md
-- [ ] `src/assets/locales/index.ts` — see assets-templates.md
-- [ ] `src/assets/styles/tokens.css` — see assets-templates.md
-- [ ] `src/assets/styles/localProperties.ts` — see assets-templates.md
-- [ ] `src/assets/styles/__tests__/tokens.test.ts` — see assets-templates.md
-
-### Store — Root
-- [ ] `src/store/types.ts` — see store-templates.md
-- [ ] `src/store/listener.ts` — see store-templates.md
-- [ ] `src/store/store.ts` — see store-templates.md
-- [ ] `src/store/index.ts` — see store-templates.md
-
-### Store — app branch
-- [ ] `src/store/app/types.ts` — see store-templates.md
-- [ ] `src/store/app/app.actions.ts` — see store-templates.md
-- [ ] `src/store/app/app.reducer.ts` — see store-templates.md
-
-### Store — router branch
-- [ ] `src/store/router/types.ts` — see store-templates.md
-- [ ] `src/store/router/router.actions.ts` — see store-templates.md
-- [ ] `src/store/router/router.reducer.ts` — see store-templates.md
-
-### Router (routing config)
-- [ ] `src/router/types.ts` — see app-templates.md
-- [ ] `src/router/routes.tsx` — see app-templates.md
-- [ ] `src/router/router.ts` — see app-templates.md
-
-### Config & lib
-- [ ] `src/config.ts` — see store-templates.md
-- [ ] `src/lib/utils/.gitkeep` — empty file, just create it
-
-### Monitoring — the error-reporting seam
-- [ ] `src/lib/modules/monitoring/types.ts` — see monitoring-templates.md
-- [ ] `src/lib/modules/monitoring/consoleDriver.ts` — see monitoring-templates.md
-- [ ] `src/lib/modules/monitoring/driver.ts` — see monitoring-templates.md
-- [ ] `src/lib/modules/monitoring/index.ts` — see monitoring-templates.md
-- [ ] `src/lib/modules/monitoring/__tests__/monitoring.test.ts` — see monitoring-templates.md
-- [ ] `src/lib/modules/monitoring/__tests__/monitoring.silent.test.ts` — see monitoring-templates.md
-
-### Shared api
-- [ ] `src/shared/api/monitoring.ts` — see monitoring-templates.md
-
-### Store — monitoring branch (listener only)
-- [ ] `src/store/monitoring/monitoring.listener.ts` — see monitoring-templates.md
-- [ ] `src/store/monitoring/__tests__/monitoring.listener.test.ts` — see monitoring-templates.md
-
-### Store — test seam
-- [ ] `src/store/__tests__/makeTestHarness.ts` — copy from building-ripe-tests/SKILL.md → The Harness
-
-### Context & Progress
-- [ ] `CLAUDE.md` — see claude-md-template.md
-- [ ] `CONTEXT.md` — glossary-only stub: a `# PROJECT_NAME — Context` heading + `## Glossary` with an empty `| Term | Meaning |` table. Terms get added as they're decided — glossary and nothing else.
-- [ ] `PROGRESS.md` — initial task board (empty table, 5-7 slots)
-- [ ] `TASK-ARCHIVE.md` — initial archive (header only)
-
----
-
-## After Creating All Files
-
-Run `npm install`, `npm run typecheck`, `npm run lint` and `npm test`. The scaffold is done when typecheck, lint and tests are green.
+2. Replace `PROJECT_NAME` with the name of the project in each copied file. After the step, `rg -l PROJECT_NAME` finds nothing.
+3. In `CLAUDE.md`, write each `{...}` place.
+4. Run `npm install`, `npm run typecheck`, `npm run lint`, `npm test` and `npm run nuance`. The scaffold is done when each one passes.
+5. Only with local persistence on: do the steps of [local-persistence.md](../building-ripe-store/local-persistence.md#to-turn-the-feature-on), then run the checks of step 4 again.
 
 Tell the user:
 
 ```
-Scaffold complete — typecheck, lint and tests are green. To start:
+Scaffold complete — typecheck, lint, tests and the nuance check are green. To start:
 
   npm run dev
 ```
 
-## Next Steps
+## What the project has after the scaffold
 
-To add a feature end-to-end, follow `building-ripe-store` → **The Feature Loop** — it orders the whole vertical slice (state → actions → listeners → routes → components → selectors → tests → verification) and links each step to its skill.
+| Folder | Files |
+|---|---|
+| The root | `package.json`, `tsconfig.json`, `tsconfig.node.json`, `eslint.config.js`, `vite.config.ts`, `index.html`, `.gitignore`, `CLAUDE.md`, `CONTEXT.md`, `PROGRESS.md`, `TASK-ARCHIVE.md`, `docs/decisions.md`, `scripts/nuance-marks.mjs` |
+| `src/` | `main.tsx`, `config.ts`, `setupTests.ts`, `vite-env.d.ts` |
+| `src/router/` | `router.ts`, `routes.tsx`, `types.ts` |
+| `src/components/` | `App/` with its test, `GlobalStyle/`, the primitives `Button/` and `Message/` |
+| `src/hooks/` | `useLocationBridge.ts`, `useStartOnActivation.ts` with its test |
+| `src/assets/` | `locales/en.ts`, `locales/index.ts`, `styles/tokens.css`, `styles/localProperties.ts`, the test of the tokens |
+| `src/store/` | `store.ts`, `listener.ts`, `types.ts`, `index.ts`, `optimistic.ts`, `waits.ts`, `__tests__/makeTestHarness.ts`, `__tests__/settle.ts` |
+| `src/store/app/` | `types.ts`, `app.actions.ts`, `app.reducer.ts`, `app.listener.ts`, two tests |
+| `src/store/router/` | `types.ts`, `router.actions.ts`, `router.reducer.ts`, one test |
+| `src/store/monitoring/` | `monitoring.listener.ts`, one test |
+| `src/lib/modules/monitoring/` | `index.ts`, `types.ts`, `driver.ts`, `consoleDriver.ts`, two tests |
+| `src/shared/api/` | `monitoring.ts` |
+
+Why each file is as it is, and which files a builder changes: [files.md](files.md).
+
+## Next steps
+
+To add a feature, follow `building-ripe-store` → [creating-a-branch.md](../building-ripe-store/creating-a-branch.md): it gives the steps in order and names the guide of each step. For a journey of steps, follow `building-ripe-flows` → [creating-a-flow.md](../building-ripe-flows/creating-a-flow.md).

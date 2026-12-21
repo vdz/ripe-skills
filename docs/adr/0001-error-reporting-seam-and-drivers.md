@@ -12,3 +12,12 @@ Ripe apps report through a vendor-neutral seam, `lib/modules/monitoring`, with f
 
 - Each branch that reports carries a thin `api/monitoring.ts` re-export.
 - The four-call contract is shared by two packages, so changing it means a coordinated release of ripe-skills and the setup skill.
+
+## Amendment of 2026-12-21
+
+The owner ruled on the seam after six builds of the golden project.
+
+- The seam has two calls: `reportError` and `setMonitoringContext`. `reportFailure` and `reportUnexpected` had no caller in the shipped code, and they are removed. An answer of `{ ok: false, reason }` is an expected outcome and is not reported. A failed call that no contract names is a throw.
+- The monitoring context has four tags: route, flow, step, release. The tag `carrier` is removed.
+- Listeners import the two calls from one file, `src/shared/api/monitoring.ts`. A branch has no `api/monitoring.ts` of its own.
+- ripe-skills names no vendor and no setup skill. A vendor driver replaces one line, `src/lib/modules/monitoring/driver.ts`.

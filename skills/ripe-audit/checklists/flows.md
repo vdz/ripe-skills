@@ -1,255 +1,336 @@
 # Flows Checklist — against `building-ripe-flows`
 
-**Scope gate:** these checks apply only when the project runs the flow engine — `src/store/flows/` exists. If it doesn't, skip this checklist entirely (don't emit N/A cards).
+**Scope gate:** these checks apply only when the project runs the flow engine: `src/store/flows/` exists. If it does not exist, skip this checklist (do not emit N/A cards).
 
-**Rule sources** cite `building-ripe-flows`. Each card states the rule inline so the check is self-contained.
+**Rule sources** name a guide of `building-ripe-flows` and the title of the rule in it.
+
+**`$RIPE`** is the folder that holds the Ripe skills: the parent of the folder of this skill. Set it before the first search. Run each search from the root of the project.
+
+**A search with a pipe** uses `grep` and `xargs`, because `rg` is a shell function in some agents and `xargs` cannot call it.
+
+**A search with `-P`** needs an `rg` that has PCRE2. `rg --pcre2-version` shows it.
+
+Fourteen cards are one search: each hit that the card names is a finding, with no reading of intent. Three cards are a judgment: the auditor reads the code that the search shows.
 
 ---
 
-## FLOWS-H-ENGINE-EDITED — Engine (`store/flows/`) edited per-feature
+## FLOWS-H-ENGINE-EDITED — A shipped file was changed
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #1. The engine owns navigation state + intake and stays deliberately thin; feature work lands in the feature's branch, brain listener, and pure modules — never in the engine.
+**Rule source:** building-ripe-flows/engine.md → "The engine is copied"; SKILL.md → why 5, "Hard cases are copied, not written".
+**Why it matters:** a changed copy is not the code that the tests of the skill proved.
 **Severity:** H
-**Heuristics:**
+**Search:**
 ```
-ls src/store/flows/
-rg -nP "from ['\"]@/(store/(?!flows)|lib/utils/|components/)" src/store/flows/
-git log --oneline -- src/store/flows/
+diff -rq "$RIPE/building-ripe-flows/files" src | grep '^Files'
+diff -rq "$RIPE/building-ripe-flows/files-local-persistence" src | grep '^Files'
 ```
-- The canonical engine is six files: `flows.actions.ts`, `flows.reducer.ts`, `flows.selectors.ts`, `flows.helpers.ts`, `flows.hooks.ts`, `types.ts`. Flag extra files (a feature's listener, a `flows.brain.ts`, a feature-named helper) living inside `store/flows/`.
-- Flag any engine file importing from a feature branch or `lib/utils/` — the engine must not know features exist. The engine's `flows.reducer.ts` **declaring the app's flows literally in its initial state is the one place the engine names a journey** — that is the registration point, not a feature edit.
-- Flag git history showing the engine re-edited alongside feature commits (after its initial landing / deliberate engine upgrades). Adding a flow's entry to `initialState` is a registration, not an engine edit.
-**False positives:**
-- A single engine-level default-advance listener (`[contract-only]` pattern) — allowed to exist; its *size* is graded by FLOWS-M-FAT-ENGINE-LISTENER, not here. A generic linear brain that no feature calls is dead code (see ORG-M-DEAD-MODULE).
-- Registering a new flow is its key in `initialState.items` and its `initialState.byId` entry in `flows.reducer.ts` (with `uniqueSteps`) plus its brain in `listener.ts`.
-- An engine copied before the key list was renamed declares `ids` where the canonical engine has `items` — report it as an L with the fix "rename `ids` to `items` in `types.ts`, `flows.reducer.ts` and the reducer test", not as an edited engine.
-**Fix template:** Move the feature code out: listener → `src/store/<feature>/<feature>.listener.ts`, decisions → `src/lib/utils/<feature>/`. The engine diff should revert to zero.
+- Each line is a shipped file that differs from its source → H.
+- One line is expected: `src/store/flows/flows.reducer.ts`. Run `diff "$RIPE/building-ripe-flows/files/store/flows/flows.reducer.ts" src/store/flows/flows.reducer.ts`. A changed line outside the `initialState` literal → H.
+**Not a finding:**
+- The entries of `initialState` in `flows.reducer.ts`: this is the place where the app declares its flows.
+- A shipped file that the project does not have (an app with no gate has no need for `gate.ts`).
+**Fix template:** Copy the file again from `building-ripe-flows/files/` or `building-ripe-flows/files-local-persistence/`. Move the code of the feature to `src/store/<feature>/` and `src/lib/utils/<feature>/`.
 
 ---
 
-## FLOWS-H-CURRENTSTEP-WRITER — `currentStep` written outside `flowSetCurrent`
+## FLOWS-H-CURRENTSTEP-WRITER — `currentStep` is assigned outside the engine
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #2. `flowSetCurrent` is the sole writer of `currentStep` for in-flow moves; the only other writer is the engine's own `flowStart` reset (to `steps[0]`). No feature or reducer code ever assigns it directly.
+**Rule source:** building-ripe-flows/the-brain-listener.md → "Only the brain commits a move".
+**Why it matters:** a second writer of `currentStep` can show a step that the journey did not reach.
 **Severity:** H
-**Heuristics:**
+**Search:**
 ```
-rg -n 'currentStep\s*=[^=]' src --glob '!src/store/flows/**'
-rg -n 'currentStep\s*=[^=]' src/store/flows/flows.reducer.ts
+rg -n 'currentStep\s*=[^=]' src --glob '!src/store/flows/**' --glob '!**/__tests__/**'
 ```
-- Any assignment outside the engine is an H.
-- Inside `flows.reducer.ts`, exactly two assignment sites are legal: the `flowSetCurrent` case and the `flowStart` reset. A third is an H.
-**False positives:**
-- Comparisons (`currentStep === step`) and destructured reads — the `=[^=]` pattern already excludes `==`/`===`; verify remaining hits are actual assignments.
-- Test files constructing fixture state (`currentStep: 'triage'` in an object literal is a `:`, not an `=`; a harness assigning into a mock state object is test setup, not production code).
-**Fix template:** Replace the direct write with `dispatch(flowSetCurrent({ flowId, step }))` from the feature's brain listener. If the write lives in a reducer, the transition decision is also misplaced — see FLOWS-H-DECISION-PLACEMENT.
+- Each hit is an assignment → H.
+**Not a finding:** none. (The engine is graded by `FLOWS-H-ENGINE-EDITED`.)
+**Fix template:** Remove the assignment. The code dispatches a request (`flowNext`, `flowBack`, `flowGoto`), and the brain of the feature dispatches `flowSetCurrent`.
 
 ---
 
-## FLOWS-H-ENTRY-NOT-IDEMPOTENT — Entry effect unsafe to re-run
+## FLOWS-M-MOVE-OUTSIDE-BRAIN — A move is committed outside the brain
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #5. Re-entry is replay: `flowStart` and `flowSetCurrent` re-fire the entry listeners matched on `isAnyOf(flowStart, flowSetCurrent)`, and that re-firing IS the retry mechanism. Entry effects must therefore be safe to run again.
-**Severity:** H
-**Heuristics:**
+**Rule source:** building-ripe-flows/the-brain-listener.md → "Only the brain commits a move", "A named request never names another step".
+**Why it matters:** the order of the steps is then in two places, and the second place skips the checks of the brain.
+**Severity:** M in a listener; H in a component or a hook.
+**Search:**
 ```
-rg -nU 'isAnyOf\(\s*flowStart\s*,\s*flowSetCurrent' src/store
-rg -n 'actionCreator:\s*flowSetCurrent' src/store
+rg -n 'flowSetCurrent\(|flowDone\(' src --glob '!src/store/flows/**' --glob '!**/__tests__/**'
 ```
-For each entry listener, READ the effect body and ask: "what happens on the second run?" Flag effects that:
-- Append/accumulate on each entry (push into an array, increment a counter, enqueue a job) with no guard.
-- Dispatch a non-idempotent action unconditionally (double-firing changes state twice).
-- Start a side effect (timer, subscription, in-flight request) without cancelling/deduping the previous one.
-**False positives:**
-- An effect that overwrites its own step data via `setStepData` (merge of the same keys) — converges to the same state; re-run is the intended retry.
-- A probe/scan re-fired on re-entry — that's the retry pattern working as designed, provided its result lands via overwrite, not append.
-**Fix template:** Key the work on activation and guard on current state: read `getState()` and skip (or overwrite rather than append) when the work's result is already present, or cancel the previous in-flight effort before starting anew. See building-ripe-routing's idempotency discipline — same rule, flow-engine trigger.
+- A hit that is not in `src/store/<feature>/<feature>.listener.ts`, in an effect whose trigger is `actionCreator: flowNext`, `flowBack` or `flowGoto` → a finding.
+```
+rg -n 'flowGoto\(' src/store --glob '*.listener.ts' --glob '!src/store/flows/**' --glob '!**/__tests__/**'
+```
+- A hit whose `step` is not the step that the `onStep` check of the same effect names → a finding: the effect chooses the destination.
+**Not a finding:** `flowGoto` to the step of the `onStep` check of the same effect. A retry, a "Check again" and a tap that starts work on a server enter their own step again, and the brain commits it.
+**Fix template:** The effect stores its result with `setStepData` and dispatches `flowNext`. The brain reads the result and chooses the step.
 
 ---
 
-## FLOWS-H-DECISION-PLACEMENT — Transition decision in a reducer or component
+## FLOWS-H-BRAIN-NO-GOTO — A brain has no entry for `flowGoto`
 
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #1 + the mental model: `flowNext`/`flowBack`/`flowGoto` are inert intents; the feature's brain listener reads intake, delegates the decision to a pure function in `lib/utils/<feature>/`, and commits via `flowSetCurrent`. Reducers and components never decide where the journey goes.
-**Severity:** H
-**Heuristics:**
+**Rule source:** building-ripe-flows/the-brain-listener.md → "Only the brain commits a move"; journey-address.md → "A run comes back after a refresh only with local persistence on".
+**Why it matters:** the restore of local persistence asks the brain for the current step with `flowGoto`. With no entry, the restored step shows and its work does not start.
+**Severity:** H in an app with local persistence on (`src/store/snapshot/` is there); M in other apps.
+**Search:**
 ```
-rg -nU 'addCase\(\s*(flowNext|flowBack|flowGoto)' src/store --glob '!src/store/flows/**'
-rg -n 'dispatch\(\s*(flowSetCurrent|flowDone|flowGoto)' src/components
-rg -n '(nextStep|stepIndex|steps\[)' src/components
+grep -rl --include='*.listener.ts' 'actionCreator: flowNext' src/store | xargs grep -L 'actionCreator: flowGoto'
 ```
-- A reducer reacting to a nav intent is deciding a transition → H.
-- A component dispatching `flowSetCurrent`/`flowDone` directly is committing a move the brain should own → H. A component dispatching `flowGoto` with a step it picked is naming a destination → H.
-- Step arithmetic (`steps[i + 1]`, `nextStep(...)`) in a component is decision logic in the view → H.
-**False positives:**
-- Components dispatching the plain *intents* (`next()`/`back()` from `useFlow`/`useFlowStep`) for a linear step with nothing else to settle — only committing or naming the move is the violation. A `flowNext` from a tap that also has state to settle is graded by FLOWS-M-INTERACTION-AS-INTENT, not here.
-- The engine's own `flows.reducer.ts` handling `flowSetCurrent` — excluded by the glob.
-- A brain listener with a small inline `switch (currentStep)` that immediately delegates each case to a `lib/utils/<feature>/` util — canonical. If the branching *computation* itself (multi-condition routing off intake values) sits inline in the listener instead of a pure util, note it as an L (testability), not an H.
-**Fix template:** Move the decision to `src/lib/utils/<feature>/<decision>.ts` (pure, independently testable); the brain calls it and dispatches `flowSetCurrent` with the result. The component goes back to dispatching the inert intent — or, when the tap has state to settle, a domain-named interaction action (FLOWS-M-INTERACTION-AS-INTENT).
+- Each file in the output is a brain with no `flowGoto` entry → a finding.
+**Not a finding:** none.
+**Fix template:** A journey with an address copies the `flowGoto` entry of `examples/store/troubleshoot/troubleshoot.listener.ts` (`mayReturnTo`). A journey with no address copies the `flowGoto` entry of `examples/store/cleanup/cleanup.listener.ts` (only the current step).
 
 ---
 
-## FLOWS-H-URL-SYNC-IN-COMPONENT — A component or hook keeps the URL and a flow in step
+## FLOWS-M-GENERATED-FLOWS — A flow is built by code, or declared outside `flows.reducer.ts`
 
-**Rule source:** building-ripe-flows/flow-components.md → "Every Step Gets a URL" rule 3, and the-brain-listener.md → "A Routed Flow: the Two Address Listeners": the only hook that touches the address is the `setLocation` bridge in `App.tsx`. The brain reads `setLocation` as an intent (`flowStart` / `flowGoto`) and a second listener writes the address with `extra.router.navigate` when the flow moves.
-**Severity:** H
-**Heuristics:**
-```
-rg -n 'useLocation|useNavigationType|popstate|useBlocker' src --glob '!src/components/App/**' --glob '!**/*.test.*'
-rg -nU 'useEffect\([^)]*\{[\s\S]{0,400}?(flowBack|flowNext|flowGoto|flowStart|navigate\()' src/components src/lib
-rg -n 'navigate\(' src/components | rg -i 'step|flow|journey'
-```
-- A hook or component that reads the location and dispatches a flow action (`flowBack`, `flowGoto`, `flowStart`) → H: a transition triggered from the view.
-- A hook or component that reads flow state and calls `navigate` so the address follows the step → H: the projection written in the view.
-- A step button that calls `navigate('/…/<step>')` to move the journey → H: the address is driving the flow from a component.
-- A journey's Back button that calls `navigate(-1)` (or `window.history.back()`) → H: the same. The button dispatches `back()`; the address listener goes back in history.
-**False positives:**
-- The bridge effect in `App.tsx` that dispatches `setLocation` (deps `[dispatch, location]`) — canonical, and excluded by the glob.
-- `useParams` for an entity id the screen shows; `useNavigate` on a button that leaves the journey for another screen (a user action, not a sync).
-- A `<Link>` / `<NavLink>` into the journey's root path.
-**Fix template:** Delete the hook. Put the journey's path format in `src/lib/utils/<feature>/journeyPath.ts` (state → path and path → step). In the feature's listener add the address → intent listener on `setLocation`, a `flowGoto` case that asks a pure util whether the step may be reached, and the flow → address listener on `flowStart`/`flowSetCurrent`/`flowDone`/`flowCancel` that calls `extra.router.navigate`. Both compare with `extra.router.state.location.pathname`.
-
----
-
-## FLOWS-M-INTERACTION-AS-INTENT — A tap with consequences dispatched as a bare `flowNext`
-
-**Rule source:** building-ripe-flows/the-brain-listener.md → Trigger A′: when a tap cuts running work short, must record why, or lands somewhere the brain has to weigh, the button dispatches a domain action named for the interaction (`updateSkipRequested`); a step-guarded listener settles state and dispatches `flowNext`. A bare `flowNext` from such a button leaves the settling to the component, or to nobody.
-**Severity:** M — routing still happens in the brain; what is misplaced is the settling and the vocabulary.
-**Heuristics:**
-```
-rg -n 'dispatch\(\s*flowNext|\bnext\(\)|on(Click|Press)=\{next\}' src/components
-rg -n 'Requested\b' src/store --glob '*.actions.ts'
-```
-For each component hit, READ the handler and the step it lives on. Flag when, around the `flowNext`/`next()`, the component also dispatches other actions (aborting, recording, clearing), or when the step has running work a listener elsewhere would otherwise have to notice was abandoned.
-**False positives:**
-- A linear step's "Next"/"Back" with nothing else in the handler — Trigger A as written.
-- A `*Requested` action whose listener does nothing but `flowNext` — allowed; the name still says what happened, and the guard still drops a stale tap.
-**Fix template:** Add `<step><Verb>Requested` to the feature's actions; the button dispatches only that. In the feature's listener: `if (!isOnStep(api, STEP.<step>)) return;`, settle what the tap cut short (conclude running checks `aborted` with a `reason`), then `api.dispatch(flowNext({ flowId: FLOW_ID }))`. The routing brain is unchanged.
-
----
-
-## FLOWS-M-MOVE-OUTSIDE-BRAIN — A listener other than the brain commits a step change
-
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #2 + the-brain-listener.md → "Everyone else asks". An intent (`flowNext`, `flowBack`, `flowGoto`) is a request that a component or any listener may dispatch. Only the brain approves it and dispatches `flowSetCurrent`.
-**Severity:** M — the move works, but the order of the steps now lives in two places and this one skips the brain's checks.
-**Heuristics:**
-```
-rg -n 'flowSetCurrent\(' src --glob '!src/store/flows/**' --glob '!**/*.test.*'
-```
-For each hit, READ the listener it is in and name its trigger. Flag a hit whose listener is a step's own work (an entry probe, an interaction, a watcher of a run or a request) and whose `step` is another step, written as a literal or picked in that listener.
-**False positives:**
-- The routing brain: the listeners that answer `flowNext`, `flowBack` or `flowGoto`, and the brain's route for a domain event whose destination comes from the pure decide util.
-- A retry that re-enters the current step (`flowSetCurrent({ step: currentStep })`): no destination is chosen.
-- A component hit is not this check: it is FLOWS-H-DECISION-PLACEMENT.
-**Fix template:** The step listener records its result with `setStepData`, then dispatches `flowNext`, or a domain event named for what happened (`testRunFailed`). Add the case to the brain; its decide util returns the destination.
-
----
-
-## FLOWS-H-DONE-BY-CURRENTSTEP — Consumer detects a finished flow via `currentStep`
-
-**Rule source:** building-ripe-flows/SKILL.md → the `flowDone` gotcha. `flowDone` flips `status='completed'` but leaves `currentStep` set — a finished flow still has a live `currentStep`. Consumers MUST read `status` to know a flow is done.
-**Severity:** H
-**Heuristics:**
-```
-rg -n '(!\s*[\w.]*[cC]urrentStep|currentStep\s*[!=]==?\s*(null|undefined))' src
-rg -n 'Boolean\(.*currentStep|currentStep\s*\?' src
-```
-For each hit, READ the surrounding intent. Flag any truthiness/nullity test on `currentStep` used to mean "the flow is finished / still active" — it will report the flow active forever after `flowDone`.
-**False positives:**
-- Step self-gating (`currentStep === stepId` / `isActive`) — the canonical rendering pattern, an equality test against a step id, not a done-check.
-- Guarding against an *unseeded* flow (`selectFlow(state, flowId) === undefined`) — the instance is absent, which is a registration question, not a completion question.
-**Fix template:** Replace with `selectFlowStatus(state, flowId) === 'completed'` (or `'active'` for the inverse). Never infer lifecycle from the cursor.
-
----
-
-## FLOWS-M-FAT-ENGINE-LISTENER — Engine-level listener grown beyond one intent-to-commit mapping
-
-**Rule source:** building-ripe-flows/SKILL.md cardinal rule #1: the engine *may* carry one convenience — a default linear-advance listener for trivially linear flows (`[contract-only]`; canonical ships none) — but engine listeners must stay simple: map one intent to `flowSetCurrent`/`flowDone`, nothing more. There is constant pressure for them to become the drivers; this check is the counter-pressure.
+**Rule source:** building-ripe-flows/engine.md → "A flow is declared literally".
+**Why it matters:** a reader finds each journey and its steps in one place; a function that builds the declaration hides them.
 **Severity:** M
-**Heuristics:**
+**Search:**
 ```
-rg -nU 'flowNext|effect' src/store/flows/
+rg -n 'createFlowsReducer|FlowDefinition|steps: \[' src --glob '!**/__tests__/**'
 ```
-If the engine carries a listener, READ it. The legal shape is: intent in → positional `nextStep` → `flowSetCurrent` (or `flowDone` at the last step). Flag when it:
-- Reads feature state or step intake to *decide* (that's a brain's job).
-- Branches per `flowId` (per-feature knowledge leaking into the engine).
-- Does async work, or dispatches anything beyond the single commit.
-**False positives:** None — any growth beyond the one-intent mapping is drift. (If the engine ships no listener at all, report the OK.)
-**Fix template:** Carve the extra logic into the owning feature's brain listener; the flows that need more than linear advance stop relying on the default and add their own `flowNext` case.
+- `createFlowsReducer` or `FlowDefinition` → M.
+- `steps: [` that is the step list of a flow → M: in `flows.reducer.ts` the list is `uniqueSteps([...])`; in a different file it is a second declaration.
+**Not a finding:** a `steps:` field of an object that is not a flow.
+**Fix template:** Declare the flow as one literal entry of `initialState` in `flows.reducer.ts`, with `steps: uniqueSteps([...])`. Put the flow id and the `STEP` map in `src/store/<feature>/types.ts`.
 
 ---
 
-## FLOWS-H-MIRROR-READ-BACK — A feature reads back the summary it mirrors into the flow
+## FLOWS-M-FAT-ENGINE-LISTENER — The engine holds a listener
 
-**Rule source:** building-ripe-flows/flow-state-model.md → the coupling rule and shape A: a feature that owns a branch may mirror a summary into `flows.data` through `setStepData`. The owned branch is the source of truth; the mirror is written by the feature and never read by it.
-**Severity:** H — two copies of one fact with the producer reading the copy; they drift
-**Heuristics:**
-```
-rg -n 'setStepData\(' src/store --glob '!src/store/flows/**'
-rg -n 'selectStepData\(|\.data\[' src/store --glob '!src/store/flows/**'
-```
-- For each feature that owns a branch AND writes a summary of it with `setStepData`, look for the same feature reading that step's data back (`selectStepData` or `flow.data[step]` on the step it projects into). Flag it.
-**False positives:**
-- **Any other read of state.** Reading is free: a listener, a selector or a component reads any branch, the flow included, through a selector or directly (`state.tools.byId`, `getState().runs.byId[id]`, `state.flows.byId[id]`). A direct read of another branch is never a coupling finding. See `STORE-L-SELECTOR-NOT-REUSED` in store.md for the one low note about it.
-- Shape B: verdicts that live only in the engine's data bag, written with `setStepData` and read with `selectStepData`. There is no second copy.
-- Shape C: a feature with its own branch reading the flow's intake. It mirrors nothing back.
-- A different feature reading the mirror. That is what the mirror is for.
-**Fix template:** Read the owned branch (the source of truth) instead of the mirror. See flow-state-model.md → "Extending a Flow — One Coupling Rule, Three State Shapes".
-
----
-
-## FLOWS-M-GENERATED-FLOWS — Flows generated from definitions instead of declared
-
-**Rule source:** building-ripe-flows/SKILL.md → "Declared, not generated"; creating-a-flow.md Step 1
+**Rule source:** building-ripe-flows/engine.md → "The engine holds no listener".
+**Why it matters:** a listener in the engine moves each journey the same way, so the special case of one journey breaks the others.
 **Severity:** M
-**Heuristics:**
+**Search:**
 ```
-rg -n 'createFlowsReducer|FlowDefinition|initialData' src
-find src/store -name '*.definition.ts' -o -name '*.brain.ts'
-rg -n 'steps:\s*\[' src/store/flows/flows.reducer.ts | rg -v 'uniqueSteps'
+rg -n '^\s*effect:|startListening' src/store/flows src/store/journey
 ```
-- A factory building the flows state from definition objects, or a `.definition.ts` file, is the finding: the step order should read off `flows.reducer.ts`.
-- A `steps:` literal not wrapped in `uniqueSteps([...])` is an L — a repeated id would make two positions indistinguishable.
-- A `.brain.ts` beside a `.listener.ts` is a second decision file; the listener is the brain.
-**False positives:** none in a Ripe app. A library that still exports `createFlowsReducer` for other consumers is not this app's concern.
-**Fix template:** Declare each flow as a literal `initialState.byId[flowId]` in `flows.reducer.ts` with `uniqueSteps([...])`; move the definition's constants (`FLOW_ID`, `STEP` as-const map, check-id bridges) into `store/<feature>/types.ts`; merge the brain into the listener.
+- Each hit → M.
+**Not a finding:** the entries of the shipped `src/store/flows/flows.listener.ts` in an app with local persistence on. `FLOWS-H-ENGINE-EDITED` proves that the file is equal to its source.
+**Fix template:** Move the entry to the listener of the feature that needs it. A journey that moves in the declared order copies the brain of `examples/store/cleanup/cleanup.listener.ts`.
 
 ---
 
-## FLOWS-M-JOURNEY-HISTORY — A routed flow writes history entries without the journey record
+## FLOWS-M-ONE-TAP-ONE-ACTION — A handler dispatches two actions
 
-**Rule source:** building-ripe-flows/the-brain-listener.md → "Back Navigation: the Journey's History Record". Every entry a journey writes carries `{ trail, behind }` in the router's location `state` (`src/lib/utils/journeyHistory.ts`). The address listeners read it to go back to an entry that exists instead of writing a second one: on a move back, on a refused Forward, on done and on cancel.
-**Severity:** M — the flow's state stays right; what breaks is Back and Forward (a finished step shown again, a Back press that changes nothing, the result reached by several presses).
-**Heuristics:**
+**Rule source:** building-ripe-flows/flow-components.md → "One tap, one action".
+**Why it matters:** a listener can see the state between the two dispatches, and their order becomes a rule that nobody wrote.
+**Severity:** M
+**Search:**
 ```
-rg -n 'router\.navigate\(' src/store --glob '*.listener.ts' --glob '!src/store/flows/**'
-rg -n 'journeyHistory|leftEntry' src/store src/lib
-rg -n 'replace: flowStart\.match' src/store
-rg -n 'router\.location\.state|location\?\.state' src/store
+rg -nU '\b(dispatch|setData|next|back|start|cancel)\([^\n]*\)[;,]?\s*(dispatch|setData|next|back|start|cancel)\(' src/components --glob '!**/__tests__/**'
 ```
-For each routed flow, READ its two address listeners.
-- No import from `journeyHistory`: every move is a bare push or replace → M. After done, Back re-enters finished steps; the in-app Back adds an entry where the browser's Back removes one.
-- `router.navigate(canonical, { replace: flowStart.match(action) })` → M: done and cancel push the result on top of the journey's entries.
-- A push for a `flowSetCurrent` with no `state: stepEntry(…)`, or no check of `entriesBackTo` before it → M: a move back writes a second entry for a step that already has one.
-- A correction `router.navigate(canonical, { replace: true })` in the address → intent listener with no `state` → M: the replace clears the entry's record.
-- A write that follows `router.navigate(-n)` with no `leftEntry` wait between them → M: the write lands on the entry the router is leaving.
-- The record read from the mirror (`state.router.location.state`) instead of `router.state.location.state` → M: the mirror is one render behind.
-**False positives:**
-- The replace that ends done or cancel, after the go-back: the result entry carries no record on purpose.
-- A journey with no per-step URLs (one route, flow state only): it writes no entries, so it needs no record.
-- A listener's redirect to another screen (`router.navigate('/summary')`) that is not a journey address.
-**Fix template:** Copy `src/lib/utils/journeyHistory.ts` and `src/lib/modules/router/leftEntry.ts` from the brain guide. Rewrite the two address listeners to its shape: the start replaces with `startEntry`; a step move goes back `entriesBackTo` entries, or replaces in place for an earlier step, or pushes with `stepEntry`; done goes back `trail.length` entries, waits for `leftEntry`, then replaces; cancel with `behind` goes back one more and writes nothing; every correction in place passes `state: location.state`. Add the address-listener tests from flow-tests.md.
+- Each hit is two actions, one after the other, in one handler → M.
+**Not a finding:** none.
+**Fix template:** Add `<step><Verb>Requested` to the actions of the feature. The handler dispatches only that. Its effect checks `onStep`, stores with `setStepData`, and dispatches `flowNext`. Copy `triageSubmitRequested` from `examples/store/troubleshoot/troubleshoot.listener.ts`.
 
 ---
 
-## OK — Sections to verify and report compliant
+## FLOWS-H-URL-SYNC-IN-COMPONENT — A component of a journey calls the router
 
-- Flows declared literally with `uniqueSteps`, no definition/brain files → "OK — N flows read off flows.reducer.ts"
-- Engine untouched by feature work → "OK — `store/flows/` matches the canonical six files, no feature imports"
-- `currentStep` written only by `flowSetCurrent` + the `flowStart` reset → "OK — sole-writer invariant holds (N assignment sites, all engine-legal)"
-- All entry effects safe to re-run → "OK — N/N entry listeners idempotent (overwrite-or-guard verified)"
-- All transitions decided in brains + pure modules → "OK — no nav-intent reducers, no `flowSetCurrent` from components"
-- Every step change committed by the brain → "OK — N `flowSetCurrent` sites, all in the routing brain or a same-step retry; step listeners ask with an intent or a domain event"
-- Consequential taps named and settled in listeners → "OK — N `*Requested` interactions, each step-guarded; components dispatch `next()` only on plain linear steps"
-- URL and flow kept in step by listeners only → "OK — no location hook outside the `App.tsx` bridge; N routed flows each have an address → intent and a flow → address listener"
-- Journey entries carry the history record → "OK — N routed flows write `startEntry` / `stepEntry` and go back with `entriesBackTo`; no bare push for a step move, no journey Back button calling `navigate(-1)`"
-- All done-detection via `status` → "OK — N consumers read `selectFlowStatus`, none test `currentStep` presence"
-- Engine listener minimal or absent → "OK — engine ships no listener" / "OK — default-advance listener maps one intent, nothing more"
-- No feature reads back its own mirror → "OK — N MIRROR-OUT projections, all write-only for their producer"
+**Rule source:** building-ripe-flows/journey-address.md → "The address asks, and the brain decides"; flow-components.md → "A step does not call the router".
+**Why it matters:** a navigation from a step changes the address before the brain decided, and a component that moves the flow from the URL is a second writer of `currentStep`.
+**Severity:** H
+**Search:**
+```
+grep -rlE "@/store/flows|@/components/(FlowHost|ProgressHeader)" src/components --exclude-dir=__tests__ | xargs grep -nE "react-router|[nN]avigate\(|window\.(history|location)"
+```
+The first part lists the components of a journey: the hosts and the steps. The second part finds a router import or a history call in them.
+- Each hit → H.
+**Not a finding:** none. (A component that is not part of a journey is graded by `routing.md`.)
+**Fix template:** Remove the router call. A button of a step dispatches `next()` or `back()`. The address is written by the copied `<feature>.address.listener.ts`.
+
+---
+
+## FLOWS-M-JOURNEY-HISTORY — A journey writes the address with its own code
+
+**Rule source:** building-ripe-flows/journey-address.md → "Each step of a journey has its own URL", "The address code is copied, and the journey declares only its paths".
+**Why it matters:** Back, Forward, a typed address and a refresh have 18 cases. The shipped address code has a test for each one; code that a journey writes for itself does not.
+**Severity:** M
+**Search:**
+```
+rg -n 'navigate\(' src/store src/lib --glob '!src/store/journey/**' --glob '!src/lib/modules/router/**' --glob '!**/__tests__/**'
+```
+- A hit in a file of a feature that has a flow (`src/store/<feature>/`, `src/lib/utils/<feature>/`) → M.
+- `src/store/<feature>/<feature>.address.listener.ts` has a line that `examples/store/troubleshoot/troubleshoot.address.listener.ts` does not have, other than the names: the flow id, the two path functions, the import lines → M.
+- A feature whose host component is the `element` of a route, with no `<feature>.address.listener.ts` → M.
+**Not a finding:**
+- A listener of a feature with no flow that sends the user to a different screen.
+- A child journey that is shown inside a step of its parent: it has no address.
+**Fix template:** Copy `examples/store/troubleshoot/troubleshoot.address.listener.ts` (or the `capture` one, for a journey about one entity) and its path file. Change the flow id and the two path functions. Remove each other router call from the feature.
+
+---
+
+## FLOWS-H-DONE-BY-CURRENTSTEP — A file reads `currentStep` and does not read `status`
+
+**Rule source:** building-ripe-flows/engine.md → "A reader asks the status, not the step"; flow-components.md → "The result is a component that reads the status".
+**Why it matters:** `flowDone` and `flowCancel` leave `currentStep` on the last step, so a reader of `currentStep` alone shows a step of a run that ended.
+**Severity:** H
+**Search:**
+```
+grep -rlE '[cC]urrentStep' src --include='*.ts' --include='*.tsx' --exclude-dir=__tests__ --exclude-dir=flows | xargs grep -Li 'status'
+```
+- Each file in the output → H.
+**Not a finding:** none. A step component uses `isActive` of `useFlowStep`, which reads the two; it does not read `currentStep`.
+**Fix template:** A component uses `useFlowStep(FLOW_ID, STEP.x).isActive`, or `selectFlowStatus` for what the user sees after the run. A listener uses `onStep(api, FLOW_ID, STEP.x)`.
+
+---
+
+## FLOWS-M-NUANCE-NO-MARK — A nuanced construct has no nuance mark
+
+**Rule source:** building-ripe-flows/SKILL.md → "How to use this skill"; flow-components.md → "A step component holds no effect hook"; gates-and-preflight.md → "The gate effect is `checkGate`".
+**Why it matters:** a nuanced construct is correct only when its writer knows its special cases. A mark tells the reviewer where to look, and tells the owner what the skills do not cover.
+**Severity:** M
+**Search:**
+```
+node "$RIPE/ripe-audit/scripts/nuance-marks.mjs" src
+```
+The script searches the files that the builder wrote. It does not search the tests, the locale files, or the files that a skill ships. It finds: a hook that is not a store, router or flow hook; a timer; a cast; a lint or type suppression; `cancelActiveListeners`, `fork`, `take`, `condition`, `getOriginalState`, `delay`, `pause`; a history move.
+- Each line below `NO MARK` → M.
+- Each line below `MARKED` is not a finding. List these lines in the report, in the Skipped appendix, with the reason of each mark: each one is a question for the owner of the skills.
+**Not a finding:** none.
+**Fix template:** Use the shipped code that holds the construct (`arrivedOn`, `checkGate`, `useStartOnActivation`, the address listener). If no shipped code fits, put `// NUANCED: <reason>` on the line immediately before the construct and report it to the owner.
+
+---
+
+## FLOWS-H-ENTRY-NOT-IDEMPOTENT — An entry effect is not safe to repeat (judgment)
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "An entry effect is safe to repeat", "Work that a server runs is joined, not started again", "What a step holds open is closed when the journey leaves the step".
+**Why it matters:** a refresh, a retry and a return with Back each enter the step again, so the effect runs again.
+**Severity:** H
+**Search:**
+```
+rg -n -A14 'matcher: isAnyOf\([^)]*flowSetCurrent|actionCreator: flowSetCurrent' src/store --glob '!**/__tests__/**'
+```
+Read each effect that does the work of a step: it has an `await`, or it opens something. Ask: "what does the second run do?"
+- The first line is not `if (!arrivedOn(api, FLOW_ID, STEP.x, action)) return;` → H.
+- The effect adds to what the first run wrote: a push into an array, a counter, a second request that the first run does not replace → H.
+- The effect opens something (a device, a subscription, a watch) and no entry closes it when the journey leaves the step → H.
+- The app has local persistence on (`src/store/snapshot/` is there), so a run comes back after a refresh, and the effect starts work that a server runs (an install, an upload, a run of a job) with no read of a saved id first → H. The entry reads the saved id on each arrival. It starts the work only when no id is saved for the value that the work is for, and it stores the id with that value.
+**Not a finding:**
+- An effect that writes the same keys again with `setStepData`.
+- An effect with no `await` that opens nothing: its first line is `isMine` or `arrivedOn`, and a second run writes the same values.
+- The entry of a gate in the form of the shipped example: `if (!isMine(FLOW_ID, action)) return;` and then `await checkGate(api, gate);`. `checkGate` stops the older run itself.
+- An entry that starts work of a server with no tap, in the form of the `confirm` step of `examples/store/capture/capture.listener.ts`.
+- The entry that closes what a step holds open. Its trigger also has `flowDone` and `flowCancel`, and its first line is `isMine`.
+**Fix template:** Copy the entry of the `connectivity` step from `examples/store/troubleshoot/troubleshoot.listener.ts`: `arrivedOn`, reset the values, do the work, `onStep` after the `await`, store the result. For work of a server, copy the entry of the `update` step of the same file (a tap starts the work) or the entry of the `confirm` step of `examples/store/capture/capture.listener.ts` (the step starts the work).
+
+---
+
+## FLOWS-H-FLAG-NOT-RESET — No entry effect writes an in-flight flag again (judgment)
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "A second tap does nothing while the work is in flight".
+**Why it matters:** a flag that is saved as set belongs to a request that stopped when the page went away. After a refresh no result comes to clear it, and the step refuses each tap.
+**Severity:** H
+**Search:**
+```
+rg -n 'setStepData\(.*patch: \{[^}]*: true' src/store --glob '*.listener.ts' --glob '!**/__tests__/**'
+```
+For each hit that is before the first `await` of a named request, note the step and the flag (`taking`, `installing`, `saving`). Then read the entry effects of that step (the trigger `isAnyOf(flowStart, flowSetCurrent)`).
+- No entry effect of the step writes the flag → H.
+- An entry effect writes the flag only inside a branch that a refresh does not reach → H.
+**Not a finding:**
+- A key such as `failed` or `installed` that says how the work ended. It is not an in-flight flag: no effect returns early on it.
+- An app with local persistence off (no `src/store/snapshot/`): no run comes back after a refresh.
+**Fix template:** Add the flag to the first `setStepData` of the entry effect of the step, as in the entry of the `photo` step of `examples/store/capture/capture.listener.ts` (`taking: false`) and the entry of the `update` step of `examples/store/troubleshoot/troubleshoot.listener.ts` (`installing: installId !== null`). A step with no entry effect gets one.
+
+---
+
+## FLOWS-H-DECISION-PLACEMENT — A decision is not in a pure function (judgment)
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "A decision is a pure function"; flow-components.md → "A selector names the screen of a step", "One tap, one action".
+**Why it matters:** a decision in a component is reached only by a render; a decision inside a listener is tested only through a store.
+**Severity:** H in a component that names or computes a step; M in a component that chooses its screen; L in a brain.
+**Search:**
+```
+rg -n 'flowGoto|nextStep|prevStep|steps\[|stepIndex' src/components --glob '!src/components/FlowHost/**' --glob '!src/components/ProgressHeader/**' --glob '!**/__tests__/**'
+rg -n -A14 'actionCreator: flow(Next|Back|Goto)' src/store --glob '!**/__tests__/**'
+```
+- First search: each hit is a component that names a step or computes one → H.
+- Second search: read each brain effect. A choice between two or more steps that the effect computes from the answers, with no function of `src/lib/utils/<feature>/` → L.
+- Read each step component that shows more than one screen. A condition on the raw data of the step, and no selector that returns the name of the screen → M.
+**Not a finding:**
+- A brain that refuses a move: `return` with no dispatch.
+- A brain that calls `nextStep(flow)` or `stepBehind(api, flow)` for a step with one possible destination.
+**Fix template:** Move the choice to `src/lib/utils/<feature>/<decision>.ts` with one test for each case; copy `examples/lib/utils/troubleshoot/decide.ts`. For a screen, add one selector that returns its name; copy `selectBatteryScreen`.
+
+---
+
+## FLOWS-H-EFFECT-NOT-MINE — An effect of a flow action does not start with `isMine`
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "An effect of a flow action starts with `isMine`".
+**Why it matters:** the eight actions are shared by all flows, so an effect with no check also runs for the other journeys.
+**Severity:** H
+**Search:**
+```
+rg -nUP '(actionCreator: (flow(Start|SetCurrent|Next|Back|Goto|Done|Cancel)|setStepData)\b|matcher: (isAnyOf\([^)\n]*\b(flow(Start|SetCurrent|Next|Back|Goto|Done|Cancel)|setStepData)\b|isFlowMove\b|isFlowAction\b))[^\n]*\n[^\n]*effect:[^\n]*\n(?![^\n]*\b(isMine|arrivedOn|isChildDone)\()[^\n]*' src/store --glob '!src/store/flows/**' --glob '!src/store/journey/**' --glob '!**/__tests__/**'
+```
+The search finds each effect that a flow action triggers and whose first line names none of `isMine`, `arrivedOn` and `isChildDone`. It reads the form of the shipped examples: the trigger, then `effect:`, then the guard, on three lines.
+- Each hit → H.
+**Not a finding:** none.
+**Fix template:** Make `if (!isMine(FLOW_ID, action)) return;` the first line of the effect. For an entry effect, the first line is `if (!arrivedOn(api, FLOW_ID, STEP.x, action)) return;`.
+
+---
+
+## FLOWS-H-NO-ONSTEP-AFTER-AWAIT — A listener of a journey does not ask `onStep` after an `await`
+
+**Rule source:** building-ripe-flows/the-brain-listener.md → "A listener asks `onStep` again after each `await`".
+**Why it matters:** while the work is in flight the user can leave the step, and a late result belongs to a run that is gone.
+**Severity:** H
+**Search:**
+```
+rg -nUP '\bawait [^\n]*\n(?!\s*(if \(!onStep\(|\}))[^\n]*' $(rg -l 'journey/guards' src/store --glob '*.listener.ts' --glob '!**/__tests__/**')
+rg -n -A3 '\} catch' $(rg -l 'journey/guards' src/store --glob '*.listener.ts' --glob '!**/__tests__/**')
+```
+The searches read each listener file that imports the shipped guards. The first search finds each `await` whose next line is not `if (!onStep(` and is not the end of the block. An `await` inside an argument (`dispatch(done(await call()))`) is such a hit: the dispatch runs before a check. The second search shows each `catch`.
+- Each hit of the first search → H.
+- A `dispatch(` in a `catch`, after the report, with no `onStep` in its condition → H.
+**Not a finding:** an `await` that is the last statement of its effect, as in `await checkGate(api, gate);` and in the copied address listener.
+**Fix template:** Put `if (!onStep(api, FLOW_ID, STEP.x)) return;` on the line after the `await`; copy the entry of the `connectivity` step from `examples/store/troubleshoot/troubleshoot.listener.ts`.
+
+---
+
+## FLOWS-H-ADDRESS-NOT-LAST — An address listener is registered before a different listener
+
+**Rule source:** building-ripe-flows/journey-address.md → "The address listeners are registered last"; the-brain-listener.md → "No listener relies on the order of registration".
+**Why it matters:** `writeAddress` reads the flow after the brain decided; before the brain it writes the old step.
+**Severity:** H
+**Search:**
+```
+rg -nUP 'AddressListener,\s*(?!\w*AddressListener\b)\w+' src/store/listener.ts
+```
+The search reads the array of listeners. It finds each entry that comes after an `*AddressListener` and is not one. The name of each address listener in `src/store/listener.ts` ends in `AddressListener`, as in the shipped example.
+- Each hit → H.
+**Not a finding:** none.
+**Fix template:** Move each `*AddressListener` to the end of the array in `src/store/listener.ts`.
+
+---
+
+## OK — what to report as compliant
+
+- No shipped file changed → "OK — N shipped files are equal to their source; `flows.reducer.ts` differs only in `initialState`"
+- `currentStep` has one writer → "OK — no assignment of `currentStep` outside the engine"
+- Each move is committed by a brain → "OK — N `flowSetCurrent` / `flowDone` sites, all in the `flowNext`, `flowBack` and `flowGoto` effects of a feature listener"
+- Flows are declared literally → "OK — N flows are declared in `flows.reducer.ts` with `uniqueSteps`"
+- The engine holds no listener → "OK — `src/store/flows/` and `src/store/journey/` have no listener", or "… only the shipped `flows.listener.ts`" in an app with local persistence on
+- Each brain answers `flowGoto` → "OK — N brains, each with an entry for `flowNext`, `flowBack` and `flowGoto`"
+- One tap, one action → "OK — no handler in `src/components` dispatches two actions"
+- No component of a journey calls the router → "OK — N journey components, no router import and no history call"
+- The address is written by shipped code → "OK — N journeys with an address, each with the copied address listener; no other router call in their files"
+- Done is read from `status` → "OK — each file that reads `currentStep` also reads `status`"
+- Each nuanced construct has a mark → "OK — N files searched, no unmarked construct, M marked (listed in the appendix)"
+- Each entry effect is safe to repeat → "OK — N/N entry effects that await or open something start with `arrivedOn` and write the same keys again"
+- Each in-flight flag is written again on arrival → "OK — N in-flight flags, each written by the entry effect of its step"
+- Each effect of a flow action starts with a guard → "OK — no effect of a flow action without `isMine`, `arrivedOn` or `isChildDone` on its first line"
+- `onStep` follows each `await` → "OK — N journey listener files, each `await` is followed by `onStep` or ends its effect"
+- The address listeners are last → "OK — N address listeners, all at the end of the array in `src/store/listener.ts`"
+- Each decision is a pure function → "OK — N brains call a function of `lib/utils`; no component names a step"
+
+## Changed IDs
+
+A prior audit of a project can name these IDs.
+
+- `FLOWS-M-INTERACTION-AS-INTENT` is now `FLOWS-M-ONE-TAP-ONE-ACTION`.
+- `FLOWS-H-MIRROR-READ-BACK` is removed: the result of a step is kept only in the data of the step.

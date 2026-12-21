@@ -1,31 +1,69 @@
-# Testing a New Branch
+# The Tests of a Branch
 
 ## When to read this
-- Reached Step 7 of [creating-a-branch.md](creating-a-branch.md) — deciding which test files the new branch needs
-- Checking whether a branch's test coverage is complete before calling it done
-- Looking for the right reference for writing the tests themselves
 
-This file covers only the branch-creation angle — *which* tests a new branch ships with and what they must cover. *How* to write each kind of test (idioms, `makeTestHarness`, RTL patterns) is owned by the `building-ripe-tests` skill; nothing there is restated here.
+- A branch is at Step 7 of [creating-a-branch.md](creating-a-branch.md).
+- A branch must be shown to be complete.
 
-## What a New Branch Ships With
+This guide says which tests a branch has. The `building-ripe-tests` skill says how to write each kind.
 
-Tests live in `store/<feature>/__tests__/` — never alongside source files. Imports use `../` to reach the parent.
+| A test of | Example |
+|---|---|
+| A reducer | `examples/store/devices/__tests__/devices.reducer.test.ts` |
+| A listener | `examples/store/devices/__tests__/devices.listener.test.ts`, `examples/store/ui/__tests__/ui.listener.test.ts` |
+| A listener that waits on a timer | `examples/store/clock/__tests__/clock.listener.test.ts` |
+| A selector | `examples/store/devices/__tests__/devices.selectors.test.ts` |
+| An `api/` function | `examples/store/devices/api/__tests__/` |
+| A pure function | `examples/lib/utils/devices/__tests__/filterDevices.test.ts` |
+| A service module | `examples/lib/modules/deviceFeed/__tests__/deviceFeed.test.ts` |
 
-| File | Must cover | How to write it |
-|---|---|---|
-| `<feature>.reducer.test.ts` | Default state + each action's state transition | [building-ripe-tests → reducer-tests.md](../building-ripe-tests/reducer-tests.md) |
-| `<feature>.listener.test.ts` | At least one test per listener entry (hydration, error handling) | [building-ripe-tests → listener-tests.md](../building-ripe-tests/listener-tests.md) |
-| `<feature>.selectors.test.ts` | Each derived (`createSelector`) selector — only if the branch has any | [building-ripe-tests → Selector Tests](../building-ripe-tests/SKILL.md#selector-tests) |
+## Rules
 
-The reducer test is the minimum for Step 7 — reducers are pure functions, so testing them is easy and high-value: test state transitions one action at a time, starting from the default state.
+### Tests are in `__tests__/`, next to the code that they test
 
-## Branch Definition of Done
+**Why:** a test file between the source files makes each list of the folder twice as long.
+**Rule:** the tests of a branch are in `src/store/<feature>/__tests__/`. The tests of its `api/` functions are in `src/store/<feature>/api/__tests__/`. The file name is the name of the tested file with `.test` before the extension.
+**Check:** `TEST-M-REDUCER-NO-TESTS`, `TEST-M-LISTENER-NO-TESTS`
+**Code:** `examples/store/devices/`.
 
-- [ ] Every action with a reducer case has a transition test
-- [ ] Default state is asserted (via `@@INIT` — see reducer-tests.md)
-- [ ] Every listener entry has at least one test, including its failure path
-- [ ] Every reported failure has a test asserting the report, and every expected outcome a test asserting there was none ([building-ripe-tests → Asserting a Report](../building-ripe-tests/listener-tests.md#asserting-a-report))
-- [ ] No hand-rolled stores — listener and selector tests go through `makeTestHarness` from `store/__tests__/makeTestHarness.ts`, which builds from the app's own `reducer` map, accepts `preloadedState` and registers entries through the same `registerListener` the app uses (scaffolded by [ripe-init's store templates](../ripe-init/store-templates.md))
-- [ ] Test doubles are typed factories (`fakeMce()`, `fakeStream()`) that satisfy the whole interface — no `as any`, no `as unknown as`
+### Each reducer case has a test, and the initial state has a test
 
-For the full test-quality rules (what to assert, what not to, file naming when a test file grows), see the `building-ripe-tests` skill's Cardinal Rules.
+**Why:** a reducer is a pure function, so a test is one call. A case with no test can assign the wrong field for a long time.
+**Rule:** `<feature>.reducer.test.ts` has one test that reads the initial state, and one test for each case. A case with an `if` has one test for each side.
+**Check:** `TEST-M-REDUCER-NO-TESTS`
+**Code:** `examples/store/devices/__tests__/devices.reducer.test.ts` — "deviceSeen stores the time for a device of the list" and "deviceSeen stores nothing for a device that is not in the list".
+
+### Each listener entry has a test for each of its ends
+
+**Why:** the failure and the refusal are the ends that no person sees while the app works.
+**Rule:** `<feature>.listener.test.ts` has, for each entry, one test for the result, one for each failure and one for each refusal. A test starts from `preloadedState` and dispatches an action. It asserts on the state, through the selectors, and on the calls of the `api/` mocks.
+**Check:** `TEST-M-LISTENER-NO-TESTS`
+**Code:** `examples/store/devices/__tests__/devices.listener.test.ts` — the group "an optimistic rename".
+
+### A listener test uses `makeTestHarness` and mocks only `api/`
+
+**Why:** a store that the test builds by hand can differ from the store of the app, and then the test proves nothing about the app.
+**Rule:** the test makes its store with `makeTestHarness(listener, { preloadedState })`. It mocks each `api/` file of the branch and `@/shared/api/monitoring` with `vi.mock`, and nothing else. No test double has a cast. After a dispatch that starts async work, the test has `await settle();`.
+**Check:** `TEST-M-HAND-ROLLED-STORE`, `TEST-M-CAST-DOUBLE`
+**Code:** `examples/store/devices/__tests__/devices.listener.test.ts` — the lines before the first group; `files/store/__tests__/settle.ts`.
+
+### Each report has a test, and each expected answer has a test with no report
+
+**Why:** a report that no test asserts can be removed with no failed test, and then the failure is silent.
+**Rule:** for each `reportError` call of the listener, one test asserts the call with its `'<feature>/<function>'` name. For each `// expected:` line, one test asserts that `reportError` got no call.
+**Check:** `STORE-M-FAILURE-UNREPORTED`; `examples/store/devices/__tests__/devices.listener.test.ts` — "a call that throws is reported, and the list is marked as failed"; `examples/store/ui/__tests__/ui.listener.test.ts` — "a tap for a device that is not in the list opens nothing".
+**Code:** `examples/store/devices/__tests__/devices.listener.test.ts` — the group "a list from the server"; `examples/store/ui/__tests__/ui.listener.test.ts` — the group "a dialog".
+
+### A `createSelector` has a test for its result and for its memory
+
+**Why:** a `createSelector` with a wrong input makes a new array at each call, and the screen still looks correct.
+**Rule:** `<feature>.selectors.test.ts` has, for each `createSelector`, one test for the result and one test that two calls on the same state give the same reference. A plain selector that computes has one test for each side of its condition. A plain selector that returns a field needs no test.
+**Check:** `TEST-L-SELECTOR-NO-TESTS`
+**Code:** `examples/store/devices/__tests__/devices.selectors.test.ts`.
+
+### Each `api/` function has a test for each answer and each throw
+
+**Why:** the `api/` function is the only code that sees the shape of the server, and the listener tests mock it.
+**Rule:** `api/__tests__/<function>.test.ts` has one test for the answer in the terms of the app, one for each result that the contract names, and one for each throw: a failure status, a wrong shape.
+**Check:** `examples/store/devices/api/__tests__/renameDevice.test.ts` — "returns a result, and does not throw, when another device has the name".
+**Code:** `examples/store/devices/api/__tests__/`.

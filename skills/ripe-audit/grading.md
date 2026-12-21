@@ -26,7 +26,7 @@ Examples:
 - Derived selector returning `.map() / .filter() / .slice()` without `createSelector`
 - `patch: Partial<XState>` action on a tagged-union state machine (vs per-phase actions)
 - Child component takes a full entity object instead of an ID
-- Helper at module scope that closes over nothing AND is only used in one component (should be in HELPERS)
+- A component whose JSX computes a value (a `? :`, a condition with two comparisons, a `filter`) instead of reading a selector
 
 M findings get fixed as drive-bys when the file is touched, or batched into a cleanup PR.
 
@@ -37,9 +37,8 @@ Nuance, debatable, or pragmatic deviation. **Flag-but-don't-fix** unless it recu
 Examples:
 - Component file > 150 lines (suggest a split)
 - Two tightly-coupled variant components in one file
-- Module-level helper that could be in HELPERS but is fine where it is
+- A function in a component file that is not the component (it becomes a selector)
 - Long but cohesive JSX subtree (still readable in one sitting)
-- Inline lambda in JSX for a one-liner dispatch (acceptable per skill)
 
 L findings exist to give the reviewer signal, not a TODO list.
 
